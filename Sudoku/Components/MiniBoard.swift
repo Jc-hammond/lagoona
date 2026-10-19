@@ -17,6 +17,7 @@ struct MiniBoard: View {
             ForEach(0..<3, id: \.self) { br in
                 HStack(spacing: 2) {
                     ForEach(0..<3, id: \.self) { bc in
+                        let b = br * 3 + bc
                         VStack(spacing: 1) {
                             ForEach(0..<3, id: \.self) { r in
                                 HStack(spacing: 1) {
@@ -26,14 +27,13 @@ struct MiniBoard: View {
                                 }
                             }
                         }
-                        .background(palette.cellLine)
+                        .background(palette.cellLine, in: BoardShape.boxShape(b))
                     }
                 }
             }
         }
-        .padding(2)
-        .background(palette.boxLine)
-        .clipShape(.rect(cornerRadius: 22))
+        .padding(BoardShape.inset)
+        .background(palette.boxLine, in: .rect(cornerRadius: BoardShape.outerRadius, style: .continuous))
         .aspectRatio(1, contentMode: .fit)
         .accessibilityHidden(true)
     }
@@ -47,9 +47,10 @@ struct MiniBoard: View {
             .foregroundStyle(given ? palette.ink : palette.user)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .aspectRatio(1, contentMode: .fit)
-            .background(palette.surface)
+            .background(palette.surface, in: BoardShape.cellShape(i))
+            .clipShape(BoardShape.cellShape(i))
             .keyframeAnimator(initialValue: 0.0, trigger: waveTrigger) { content, flash in
-                content.overlay(palette.accent.opacity(flash))
+                content.overlay(BoardShape.cellShape(i).fill(palette.accent.opacity(flash)))
             } keyframes: { _ in
                 KeyframeTrack {
                     LinearKeyframe(0, duration: reduceMotion || waveTrigger == nil ? 0.001 : max(0.001, steps * 0.04))

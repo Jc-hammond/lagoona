@@ -29,6 +29,7 @@ struct IntroView: View {
                     .buttonStyle(.glass)
                     .font(.body.weight(.heavy))
             }
+            .padding(.horizontal, 24)
             TabView(selection: $page) {
                 ForEach(cards.indices, id: \.self) { i in
                     VStack(alignment: .leading, spacing: 12) {
@@ -40,6 +41,7 @@ struct IntroView: View {
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
                     }
+                    .padding(.horizontal, 24)
                     .tag(i)
                 }
             }
@@ -62,8 +64,8 @@ struct IntroView: View {
                 }
                 .buttonStyle(.glassProminent).controlSize(.extraLarge).tint(palette.accent).foregroundStyle(palette.onAccent)
             }
+            .padding(.horizontal, 24)
         }
-        .padding(.horizontal, 24)
         .padding(.vertical, 16)
         .foregroundStyle(palette.ink)
         .background(palette.ground.ignoresSafeArea())
@@ -86,7 +88,9 @@ struct IntroView: View {
                             .background(d == 2 ? palette.accent : palette.surface)
                     }
                 }
-                .padding(2).background(palette.boxLine).clipShape(.rect(cornerRadius: 10))
+                .clipShape(.rect(cornerRadius: 8, style: .continuous))
+                .padding(2)
+                .background(palette.boxLine, in: .rect(cornerRadius: 10, style: .continuous))
             }
             .accessibilityHidden(true)
         case 1:
@@ -96,10 +100,25 @@ struct IntroView: View {
                         GridRow {
                             ForEach(0..<3, id: \.self) { c in
                                 let digit = ["8", "", "3", "", "", "6", "1", "", "9"][r * 3 + c]
+                                let center = r == 1 && c == 1
                                 ZStack {
-                                    (r == 1 && c == 1 ? palette.selected : palette.surface)
-                                    if r == 1 && c == 1 {
-                                        Text("2   \n4 5 \n7    ").font(.digit(13, weight: .semibold)).foregroundStyle(palette.ink2)
+                                    center ? palette.selected : palette.surface
+                                    if center {
+                                        Grid(horizontalSpacing: 0, verticalSpacing: 0) {
+                                            ForEach(0..<3, id: \.self) { nr in
+                                                GridRow {
+                                                    ForEach(1...3, id: \.self) { nc in
+                                                        let n = nr * 3 + nc
+                                                        Text([2, 4, 5, 7].contains(n) ? "\(n)" : " ")
+                                                            .font(.digit(15, weight: .semibold))
+                                                            .foregroundStyle(palette.ink2)
+                                                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        .padding(6)
+                                        Rectangle().strokeBorder(palette.ring, lineWidth: 3)
                                     } else {
                                         Text(digit).font(.digit(34, weight: .semibold))
                                     }
@@ -109,7 +128,9 @@ struct IntroView: View {
                         }
                     }
                 }
-                .padding(3).background(palette.boxLine).clipShape(.rect(cornerRadius: 22))
+                .clipShape(.rect(cornerRadius: 19, style: .continuous))
+                .padding(3)
+                .background(palette.boxLine, in: .rect(cornerRadius: 22, style: .continuous))
                 Label("NOTES ON", systemImage: "pencil").font(.caption.weight(.heavy))
                     .padding(.horizontal, 14).frame(height: 30)
                     .foregroundStyle(palette.onAccent).background(palette.accent, in: .capsule)
@@ -118,11 +139,17 @@ struct IntroView: View {
         default:
             VStack(spacing: 22) {
                 HStack(spacing: 22) {
-                    Text("4").font(.digit(54)).underline(color: palette.error).foregroundStyle(palette.error)
-                        .frame(width: 96, height: 96).background(palette.errorBackground, in: .rect(cornerRadius: 20))
-                    Text("3").font(.digit(54)).foregroundStyle(palette.user)
-                        .frame(width: 96, height: 96).background(palette.selected, in: .rect(cornerRadius: 20))
-                        .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(palette.ring, lineWidth: 3) }
+                    VStack(spacing: 8) {
+                        Text("4").font(.digit(54)).underline(color: palette.error).foregroundStyle(palette.error)
+                            .frame(width: 96, height: 96).background(palette.errorBackground, in: .rect(cornerRadius: 20))
+                        Text("Wrong number").font(.footnote.weight(.bold)).foregroundStyle(palette.ink2)
+                    }
+                    VStack(spacing: 8) {
+                        Text("3").font(.digit(54)).foregroundStyle(palette.user)
+                            .frame(width: 96, height: 96).background(palette.selected, in: .rect(cornerRadius: 20))
+                            .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(palette.ring, lineWidth: 3) }
+                        Label("Hint", systemImage: "lightbulb").font(.footnote.weight(.bold)).foregroundStyle(palette.ink2)
+                    }
                 }
                 HStack(spacing: 6) {
                     Capsule().fill(palette.error).frame(width: 26, height: 8)

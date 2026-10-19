@@ -280,6 +280,16 @@ public final class GameModel {
         changed()
     }
 
+    #if DEBUG
+    /// Debug builds only: fills every cell but the last `remaining` with the solution.
+    public func debugFill(leaving remaining: Int) {
+        let open = (0..<81).filter { !isGiven($0) && !isCorrect($0) }
+        for i in open.dropLast(remaining) { state.values[i] = state.puzzle.solution[i] }
+        if let last = open.suffix(remaining).first { state.selected = last }
+        changed()
+    }
+    #endif
+
     // MARK: - Rules
 
     private var isPlayable: Bool { state.status == .playing }

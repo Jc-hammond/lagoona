@@ -32,6 +32,7 @@ struct GameView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     VStack(spacing: 14) {
+                        Spacer(minLength: 0)
                         statsRow
                         board.frame(maxWidth: sizeClass == .regular ? 640 : .infinity)
                         Spacer(minLength: 0)

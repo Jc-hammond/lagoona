@@ -19,7 +19,7 @@ struct DockView: View {
                 VStack(spacing: 8) {
                     tools(columns: 4)
                     HStack(spacing: 4) {
-                        ForEach(1...9, id: \.self) { key($0, left: counts[$0], active: selectedValue == $0, height: 64) }
+                        ForEach(1...9, id: \.self) { key($0, left: counts[$0], active: selectedValue == $0, height: 70) }
                     }
                 }
             case .pad:
@@ -95,7 +95,7 @@ struct DockView: View {
             }
             .foregroundStyle(active ? palette.onAccent : palette.ink2)
         }
-        .foregroundStyle(active ? palette.onAccent : game.isNotesMode ? palette.ink2 : palette.ink)
+        .foregroundStyle(active ? palette.onAccent : palette.ink)
         .frame(maxWidth: .infinity, minHeight: height)
         .background(active ? palette.accent : palette.isDark ? Color.white.opacity(0.07) : Color.white.opacity(0.62), in: .rect(cornerRadius: 16))
         .opacity(done ? 0.35 : 1)

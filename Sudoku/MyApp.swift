@@ -12,6 +12,12 @@ struct LagoonaApp: App {
         let store: Store = arguments.contains("-uiTesting") ? MemoryStore() : FileStore()
         let app = AppModel(store: store)
         if arguments.contains("-skipIntro") { app.updateSettings { $0.introSeen = true } }
+        #if DEBUG
+        if arguments.contains("-debugNearlySolved") {
+            app.updateSettings { $0.introSeen = true }
+            app.startGame(.easy).debugFill(leaving: 2)
+        }
+        #endif
         _app = State(initialValue: app)
         _router = State(initialValue: Router(app: app))
     }

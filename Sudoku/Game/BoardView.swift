@@ -1,6 +1,37 @@
 import LagoonaKit
 import SwiftUI
 
+/// Board corner rounding: the outer frame and, concentric inside it, the four corner cells.
+enum BoardShape {
+    static let outerRadius: CGFloat = 18
+    static let inset: CGFloat = 2
+    static var innerRadius: CGFloat { outerRadius - inset }
+
+    /// The cell's own shape: rounded only on the board's outer corner, if it sits on one.
+    static func cellShape(_ i: Int) -> UnevenRoundedRectangle {
+        let r = innerRadius
+        return UnevenRoundedRectangle(
+            topLeadingRadius: i == 0 ? r : 0,
+            bottomLeadingRadius: i == 72 ? r : 0,
+            bottomTrailingRadius: i == 80 ? r : 0,
+            topTrailingRadius: i == 8 ? r : 0,
+            style: .continuous
+        )
+    }
+
+    /// A 3×3 box's background, rounded only on the board's outer corner.
+    static func boxShape(_ b: Int) -> UnevenRoundedRectangle {
+        let r = innerRadius
+        return UnevenRoundedRectangle(
+            topLeadingRadius: b == 0 ? r : 0,
+            bottomLeadingRadius: b == 6 ? r : 0,
+            bottomTrailingRadius: b == 8 ? r : 0,
+            topTrailingRadius: b == 2 ? r : 0,
+            style: .continuous
+        )
+    }
+}
+
 /// A one-off animation on a cell, restarted whenever `token` changes.
 struct CellEffect: Equatable {
     enum Kind: Equatable { case ripple, shake, sweep, hint, celebrate, flash }
@@ -31,9 +62,8 @@ struct BoardView: View {
                 }
             }
         }
-        .padding(2)
-        .background(palette.boxLine)
-        .clipShape(.rect(cornerRadius: 20))
+        .padding(BoardShape.inset)
+        .background(palette.boxLine, in: .rect(cornerRadius: BoardShape.outerRadius, style: .continuous))
         .aspectRatio(1, contentMode: .fit)
         .onGeometryChange(for: CGSize.self, of: \.size) { boardSize = $0 }
         .simultaneousGesture(dragToSelect)
@@ -77,7 +107,7 @@ struct BoardView: View {
                 }
             }
         }
-        .background(palette.cellLine)
+        .background(palette.cellLine, in: BoardShape.boxShape(b))
     }
 
     private func apply(_ events: [Feedback]) {
@@ -128,6 +158,13 @@ struct CellView: View {
     var body: some View {
         ZStack {
             background
+                .keyframeAnimator(initialValue: Motion(), trigger: effect?.token) { content, m in
+                    content
+                        .overlay(BoardShape.cellShape(cell.index).fill(palette.surface.opacity(m.cover)))
+                        .overlay(BoardShape.cellShape(cell.index).fill(palette.accent.opacity(m.flash)))
+                } keyframes: { _ in
+                    keyframes(for: effect)
+                }
             if cell.value != 0 {
                 Text("\(cell.value)")
                     .font(.digit(25, weight: cell.isGiven ? .semibold : .medium))
@@ -143,10 +180,9 @@ struct CellView: View {
         .animation(.easeOut(duration: 0.18), value: cell.notes)
         .aspectRatio(1, contentMode: .fit)
         .contentShape(.rect)
+        .clipShape(BoardShape.cellShape(cell.index))
         .keyframeAnimator(initialValue: Motion(), trigger: effect?.token) { content, m in
             content
-                .overlay(palette.surface.opacity(m.cover))
-                .overlay(palette.accent.opacity(m.flash))
                 .overlay(RoundedRectangle(cornerRadius: 3).stroke(palette.accent.opacity(m.ring), lineWidth: 6).padding(-4))
                 .scaleEffect(m.scale)
                 .offset(x: m.x, y: m.y)
@@ -241,10 +277,11 @@ struct CellView: View {
             case .none: fill = palette.surface
             }
         }
-        return Rectangle()
+        let shape = BoardShape.cellShape(cell.index)
+        return shape
             .fill(fill)
             .overlay {
-                if cell.isSelected { Rectangle().strokeBorder(palette.ring, lineWidth: 2) }
+                if cell.isSelected { shape.strokeBorder(palette.ring, lineWidth: 2.5) }
             }
             .animation(.easeOut(duration: 0.18), value: fill)
     }
@@ -257,7 +294,7 @@ struct CellView: View {
                         let d = r * 3 + c
                         let on = cell.notes.contains(d)
                         Text(on ? "\(d)" : " ")
-                            .font(.digit(10, weight: .semibold))
+                            .font(.digit(12, weight: .semibold))
                             .foregroundStyle(on && d == selectedValue ? Color.black.opacity(0.85) : palette.ink2)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .background(on && d == selectedValue ? palette.noteHighlight : .clear, in: .rect(cornerRadius: 3))
@@ -265,7 +302,7 @@ struct CellView: View {
                 }
             }
         }
-        .padding(3)
+        .padding(2)
     }
 
     private var accessibilityText: String {

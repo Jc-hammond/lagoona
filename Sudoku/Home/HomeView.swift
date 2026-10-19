@@ -86,14 +86,20 @@ struct HomeView: View {
     /// The board is content; the bar floating over it is glass.
     private func heroBoard<Bar: View>(values: [Int], givens: Board, @ViewBuilder bar: () -> Bar) -> some View {
         MiniBoard(values: values, givens: givens)
-            .shadow(color: palette.ink.opacity(0.12), radius: 20, y: 14)
+            .background {
+                RoundedRectangle(cornerRadius: BoardShape.outerRadius, style: .continuous)
+                    .fill(palette.surface)
+                    .shadow(color: palette.ink.opacity(0.12), radius: 20, y: 14)
+            }
             .overlay(alignment: .bottom) {
                 HStack(spacing: 0, content: bar)
                     .padding(.leading, 20).padding(.trailing, 10)
                     .frame(height: 68)
                     .glassEffect(.regular, in: .capsule)
-                    .padding(10)
+                    .padding(.horizontal, 14)
+                    .offset(y: 62)
             }
+            .padding(.bottom, 62)
             .matchedTransitionSource(id: "homeBoard", in: zoom)
     }
 
@@ -155,7 +161,7 @@ struct HomeView: View {
                 Image(systemName: "calendar").font(.system(size: 18, weight: .semibold))
                 Text("Past dailies").font(.headline)
                 Spacer()
-                Text("\(app.unplayedDailies(inMonthOf: app.today)) unplayed this month")
+                Text("\(app.unplayedDailies(inMonthOf: app.today)) unplayed")
                     .font(.subheadline.weight(.bold)).foregroundStyle(palette.ink2)
                 Image(systemName: "chevron.right").foregroundStyle(palette.boxLine)
             }

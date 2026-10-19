@@ -21,7 +21,7 @@ struct ResultsView: View {
                     .controlSize(.large)
                 Spacer()
                 if result.isNewBest {
-                    Label("NEW BEST · \(result.puzzle.difficulty.name.uppercased())", systemImage: "star.fill")
+                    Label("\(result.previousBest == nil ? "FIRST SOLVE" : "NEW BEST") · \(result.puzzle.difficulty.name.uppercased())", systemImage: "star.fill")
                         .font(.system(size: 12, weight: .heavy))
                         .labelStyle(BadgeLabelStyle(iconColor: palette.accent))
                         .padding(.horizontal, 14).frame(height: 32)
@@ -36,6 +36,7 @@ struct ResultsView: View {
                     .accessibilityAddTraits(.isHeader)
             }
             MiniBoard(values: result.puzzle.solution.cells, givens: result.puzzle.givens, waveTrigger: wave)
+                .frame(maxWidth: .infinity)
             HStack(spacing: 10) {
                 tile("TIME", formatElapsed(shownTime), detail: deltaText, detailColor: palette.user)
                 tile("MISTAKES", "\(result.mistakes)", detail: result.mistakes == 0 ? "Flawless" : nil)
