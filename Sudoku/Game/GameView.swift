@@ -1,0 +1,272 @@
+import LagoonaKit
+import SwiftUI
+
+/// One game, regular or daily.
+struct GameView: View {
+    let game: GameModel
+    let app: AppModel
+
+    @Environment(\.palette) private var palette
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var showSettings = false
+    @State private var showHowTo = false
+    @State private var confirmRestart = false
+    @State private var showResults = false
+    @State private var confetti = 0
+    @FocusState private var focused: Bool
+    @Namespace private var glass
+    @Namespace private var zoom
+
+    var body: some View {
+        GeometryReader { proxy in
+            let landscape = sizeClass == .regular && proxy.size.width > proxy.size.height
+            Group {
+                if landscape {
+                    HStack(alignment: .center, spacing: 28) {
+                        VStack(spacing: 14) { statsRow; board }
+                            .frame(maxWidth: min(proxy.size.height - 60, proxy.size.width * 0.6))
+                        controls(layout: .pad).frame(maxWidth: 380)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    VStack(spacing: 14) {
+                        statsRow
+                        board.frame(maxWidth: sizeClass == .regular ? 640 : .infinity)
+                        Spacer(minLength: 0)
+                        controls(layout: .row).frame(maxWidth: sizeClass == .regular ? 640 : .infinity)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
+            .padding(.horizontal, landscape ? 32 : 12)
+            .padding(.bottom, 8)
+        }
+        .background(palette.ground.ignoresSafeArea())
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { toolbar }
+        .toolbarVisibility(.hidden, for: .tabBar)
+        .tint(palette.ink)
+        .focusable()
+        .focusEffectDisabled()
+        .focused($focused)
+        .onAppear { focused = true; game.setOnScreen(true) }
+        .onDisappear { game.setOnScreen(false) }
+        .onKeyPress(phases: .down, action: handleKey)
+        .background { undoShortcut }
+        .onChange(of: game.feedbackSequence) {
+            Haptics.play(game.lastFeedback, enabled: app.settings.haptics)
+            if game.lastFeedback.contains(.solved) {
+                if !reduceMotion { confetti += 1 }
+                Task {
+                    try? await Task.sleep(for: .seconds(1.0))
+                    showResults = app.lastResult?.puzzle == game.puzzle
+                }
+            }
+        }
+        .onChange(of: anySheet) { game.setSheetPresented(anySheet) }
+        .sheet(isPresented: $showSettings) {
+            GameSettingsSheet(app: app).presentationDetents([.medium, .large])
+        }
+        .sheet(isPresented: $showHowTo) { IntroView(isReplay: true) { showHowTo = false } }
+        .confirmationDialog("Restart this puzzle?", isPresented: $confirmRestart, titleVisibility: .visible) {
+            Button("Restart", role: .destructive) { game.restart() }
+        } message: {
+            Text("The board, timer, mistakes and hints start over. Same puzzle.")
+        }
+        .fullScreenCover(isPresented: $showResults) {
+            if let result = app.lastResult {
+                ResultsView(result: result, app: app) {
+                    showResults = false
+                    dismiss()
+                }
+                .navigationTransition(.zoom(sourceID: "board", in: zoom))
+            }
+        }
+    }
+
+    private var anySheet: Bool { showSettings || showHowTo || confirmRestart || showResults }
+
+    // MARK: Pieces
+
+    private var title: String {
+        if case let .daily(key) = game.state.kind, let day = DayKey(key: key) {
+            return "Daily · " + day.shortLabel
+        }
+        return game.difficulty.name
+    }
+
+    @ToolbarContentBuilder
+    private var toolbar: some ToolbarContent {
+        ToolbarItem(placement: .principal) {
+            VStack(spacing: 0) {
+                Text(title).font(.system(size: 17, weight: .semibold, design: .rounded))
+                if case .daily = game.state.kind {
+                    Text(game.difficulty.name).font(.caption.weight(.semibold)).foregroundStyle(palette.ink2)
+                }
+            }
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            Button {
+                game.status == .paused ? game.resume() : game.pause()
+            } label: {
+                Image(systemName: game.status == .paused ? "play.fill" : "pause.fill")
+            }
+            .accessibilityLabel(game.status == .paused ? "Resume" : "Pause")
+            .keyboardShortcut(.space, modifiers: [])
+            .disabled(game.state.isFinished)
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            Menu {
+                Button("Restart puzzle", systemImage: "arrow.counterclockwise") { confirmRestart = true }
+                Button {
+                    game.fillAllNotes()
+                } label: {
+                    Label("Fill in all notes", systemImage: "pencil.and.list.clipboard")
+                    Text(game.canFillAllNotes ? "Pencils every candidate. Not a hint." : "Available on Hard and above")
+                }
+                .disabled(!game.canFillAllNotes || game.status != .playing)
+                Button("How to play", systemImage: "questionmark.circle") { showHowTo = true }
+                Button("Game settings", systemImage: "slider.horizontal.3") { showSettings = true }
+            } label: {
+                Image(systemName: "ellipsis")
+            }
+            .accessibilityLabel("More options")
+        }
+    }
+
+    private var statsRow: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("MISTAKES").font(.label).foregroundStyle(palette.ink2)
+                if game.isMistakeLimitActive {
+                    HStack(spacing: 5) {
+                        ForEach(0..<GameState.mistakeLimit, id: \.self) { m in
+                            Capsule()
+                                .fill(m < game.mistakes ? palette.error : palette.boxLine.opacity(0.6))
+                                .frame(width: 18, height: 6)
+                                .animation(.spring(response: 0.3, dampingFraction: 0.5), value: game.mistakes)
+                        }
+                    }
+                    .frame(height: 20)
+                    .accessibilityElement()
+                    .accessibilityLabel("\(game.mistakes) of \(GameState.mistakeLimit) mistakes")
+                } else {
+                    Text(app.settings.options.instantMistakes ? "\(game.mistakes)" : "Hidden").font(.digit(17, weight: .semibold))
+                }
+            }
+            Spacer()
+            VStack(spacing: 3) {
+                Text("PROGRESS").font(.label).foregroundStyle(palette.ink2)
+                Text("\(Int((game.progress * 100).rounded()))%")
+                    .font(.digit(17, weight: .semibold))
+                    .contentTransition(.numericText())
+                    .animation(.default, value: game.progress)
+            }
+            Spacer()
+            VStack(alignment: .trailing, spacing: 3) {
+                Text("TIME").font(.label).foregroundStyle(palette.ink2)
+                if app.settings.options.showTimer {
+                    TimelineView(.periodic(from: .now, by: 1)) { _ in
+                        Text(formatElapsed(game.elapsed)).font(.digit(17, weight: .semibold))
+                    }
+                } else {
+                    Image(systemName: "eye.slash").font(.system(size: 15, weight: .semibold)).frame(height: 22)
+                        .accessibilityLabel("Timer hidden")
+                }
+            }
+        }
+        .foregroundStyle(palette.ink)
+        .padding(.horizontal, 8)
+    }
+
+    private var board: some View {
+        BoardView(game: game, isInteractive: game.status == .playing)
+            .blur(radius: game.status == .paused ? 14 : 0)
+            .animation(.easeOut(duration: 0.32), value: game.status)
+            .overlay { ConfettiView(trigger: confetti).allowsHitTesting(false) }
+            .matchedTransitionSource(id: "board", in: zoom)
+    }
+
+    /// One glass shape that grows into the pause or lost panel.
+    private func controls(layout: DockView.Layout) -> some View {
+        GlassEffectContainer {
+            Group {
+                switch game.status {
+                case .paused: pausedPanel
+                case .lost: lostPanel
+                case .playing, .won: DockView(game: game, layout: layout)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 40))
+            .glassEffectID("dock", in: glass)
+        }
+        .animation(reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.45, dampingFraction: 0.8), value: game.status)
+    }
+
+    private var pausedPanel: some View {
+        VStack(spacing: 10) {
+            Text("PAUSED").font(.label).foregroundStyle(palette.ink2)
+            Text(formatElapsed(game.elapsed)).font(.digit(44, weight: .bold))
+            Text("The board is hidden so the clock stays honest.").font(.subheadline.weight(.semibold)).foregroundStyle(palette.ink2)
+            Button { game.resume() } label: { Text("Resume").font(.headline).frame(maxWidth: .infinity) }
+                .buttonStyle(.glassProminent).controlSize(.large).tint(palette.accent)
+                .foregroundStyle(palette.onAccent)
+        }
+        .padding(24)
+        .transition(.opacity.combined(with: .scale(scale: 0.96)))
+    }
+
+    private var lostPanel: some View {
+        VStack(spacing: 10) {
+            Text("THREE STRIKES").font(.label).foregroundStyle(palette.ink2)
+            Text("So close — \(Int((game.progress * 100).rounded()))%").font(.display(28))
+            if game.canUseSecondChance {
+                Button { game.useSecondChance() } label: { Text("Second chance").font(.headline).frame(maxWidth: .infinity) }
+                    .buttonStyle(.glassProminent).controlSize(.large).tint(palette.accent)
+                    .foregroundStyle(palette.onAccent)
+            } else {
+                Text("Second chance already used this game.").font(.subheadline.weight(.semibold)).foregroundStyle(palette.ink2)
+            }
+            Button("Start over") { game.restart() }
+                .buttonStyle(.glass).controlSize(.large)
+        }
+        .padding(24)
+        .transition(.opacity.combined(with: .scale(scale: 0.96)))
+    }
+
+    private var undoShortcut: some View {
+        Button("Undo") { game.undo() }
+            .keyboardShortcut("z", modifiers: .command)
+            .opacity(0)
+            .accessibilityHidden(true)
+    }
+
+    private func handleKey(_ press: KeyPress) -> KeyPress.Result {
+        if let digit = Int(press.characters), (1...9).contains(digit) {
+            game.place(digit); return .handled
+        }
+        switch press.key {
+        case .upArrow: game.moveSelection(.up)
+        case .downArrow: game.moveSelection(.down)
+        case .leftArrow: game.moveSelection(.left)
+        case .rightArrow: game.moveSelection(.right)
+        case .delete, .deleteForward: game.erase()
+        default: return .ignored
+        }
+        return .handled
+    }
+}
+
+extension DayKey {
+    /// "Oct 18"
+    var shortLabel: String {
+        date.formatted(Date.FormatStyle(timeZone: TimeZone(identifier: "UTC")!).month(.abbreviated).day())
+    }
+    /// "Sunday, October 18"
+    var longLabel: String {
+        date.formatted(Date.FormatStyle(date: .complete, time: .omitted, timeZone: TimeZone(identifier: "UTC")!).year(.omitted))
+    }
+}
