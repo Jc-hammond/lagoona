@@ -75,12 +75,36 @@ extension Font {
     static func digit(_ size: CGFloat, weight: Font.Weight = .medium) -> Font {
         .system(size: size, weight: weight, design: .rounded).monospacedDigit()
     }
+}
 
-    /// Big titles ("Lagoona.", "Solved.").
-    static func display(_ size: CGFloat) -> Font {
-        .system(size: size, weight: .bold, design: .rounded)
+/// Fixed-design fonts that still grow with Dynamic Type.
+struct ScaledFont: ViewModifier {
+    @ScaledMetric private var size: CGFloat
+    let weight: Font.Weight
+    let design: Font.Design
+    let width: Font.Width
+
+    init(size: CGFloat, weight: Font.Weight, design: Font.Design = .default, width: Font.Width = .standard, relativeTo style: Font.TextStyle) {
+        _size = ScaledMetric(wrappedValue: size, relativeTo: style)
+        self.weight = weight
+        self.design = design
+        self.width = width
     }
 
-    /// Small caps-style labels (MISTAKES, TIME).
-    static let label = Font.system(size: 11, weight: .heavy).width(.expanded)
+    func body(content: Content) -> some View {
+        content.font(.system(size: size, weight: weight, design: design).width(width))
+    }
 }
+
+extension View {
+    /// Big rounded titles ("Lagoona.", "Solved.") and section headings.
+    func displayFont(_ size: CGFloat, weight: Font.Weight = .bold) -> some View {
+        modifier(ScaledFont(size: size, weight: weight, design: .rounded, relativeTo: size >= 28 ? .largeTitle : .title3))
+    }
+
+    /// Small expanded labels (MISTAKES, TIME).
+    func labelFont() -> some View {
+        modifier(ScaledFont(size: 11, weight: .heavy, width: .expanded, relativeTo: .caption2))
+    }
+}
+

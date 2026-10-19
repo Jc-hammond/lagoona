@@ -97,7 +97,14 @@ public final class GameModel {
 
     /// How many of `digit` still need placing (wrong placements don't count).
     public func remaining(_ digit: Int) -> Int {
-        9 - (0..<81).filter { state.values[$0] == digit && isCorrect($0) }.count
+        remainingCounts()[digit]
+    }
+
+    /// Remaining count for every digit in one pass; index 0 is unused.
+    public func remainingCounts() -> [Int] {
+        var counts = Array(repeating: 9, count: 10)
+        for i in 0..<81 where state.values[i] != 0 && isCorrect(i) { counts[state.values[i]] -= 1 }
+        return counts
     }
 
     /// Share of the empty cells filled correctly, 0–1.

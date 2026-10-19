@@ -34,8 +34,8 @@ struct IntroView: View {
                     VStack(alignment: .leading, spacing: 12) {
                         illustration(i)
                             .frame(maxWidth: .infinity, minHeight: 340)
-                        Text(cards[i].kicker).font(.label).foregroundStyle(palette.accentText)
-                        Text(cards[i].title).font(.display(34)).accessibilityAddTraits(.isHeader)
+                        Text(cards[i].kicker).labelFont().foregroundStyle(palette.accentText)
+                        Text(cards[i].title).displayFont(34).accessibilityAddTraits(.isHeader)
                         Text(cards[i].body).font(.body.weight(.semibold)).foregroundStyle(palette.ink2)
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)

@@ -30,9 +30,9 @@ struct ResultsView: View {
                 }
             }
             VStack(alignment: .leading, spacing: 4) {
-                Text(kicker).font(.label).foregroundStyle(palette.accentText)
+                Text(kicker).labelFont().foregroundStyle(palette.accentText)
                 (Text("Solved") + Text(".").foregroundStyle(palette.accent))
-                    .font(.display(56))
+                    .displayFont(56)
                     .accessibilityAddTraits(.isHeader)
             }
             MiniBoard(values: result.puzzle.solution.cells, givens: result.puzzle.givens, waveTrigger: wave)
@@ -93,7 +93,7 @@ struct ResultsView: View {
 
     private func tile(_ label: String, _ value: String, detail: String?, detailColor: Color? = nil) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(label).font(.label).foregroundStyle(palette.ink2)
+            Text(label).labelFont().foregroundStyle(palette.ink2)
             Text(value).font(.digit(24, weight: .semibold)).contentTransition(.numericText())
             Text(detail ?? " ").font(.caption.weight(.bold)).foregroundStyle(detailColor ?? palette.ink2)
         }

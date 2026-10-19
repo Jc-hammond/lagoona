@@ -11,19 +11,28 @@ struct DockView: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
+        let counts = game.remainingCounts()
+        let selectedValue = game.cell(game.selected).value
         Group {
             switch layout {
             case .row:
                 VStack(spacing: 8) {
                     tools(columns: 4)
-                    HStack(spacing: 4) { ForEach(1...9, id: \.self) { key($0, height: 64) } }
+                    HStack(spacing: 4) {
+                        ForEach(1...9, id: \.self) { key($0, left: counts[$0], active: selectedValue == $0, height: 64) }
+                    }
                 }
             case .pad:
                 VStack(spacing: 10) {
                     tools(columns: 4)
                     Grid(horizontalSpacing: 8, verticalSpacing: 8) {
                         ForEach(0..<3, id: \.self) { r in
-                            GridRow { ForEach(1...3, id: \.self) { c in key(r * 3 + c, height: 72) } }
+                            GridRow {
+                                ForEach(1...3, id: \.self) { c in
+                                    let d = r * 3 + c
+                                    key(d, left: counts[d], active: selectedValue == d, height: 72)
+                                }
+                            }
                         }
                     }
                 }
@@ -74,10 +83,8 @@ struct DockView: View {
         .accessibilityLabel(title)
     }
 
-    private func key(_ digit: Int, height: CGFloat) -> some View {
-        let left = game.remaining(digit)
+    private func key(_ digit: Int, left: Int, active: Bool, height: CGFloat) -> some View {
         let done = left <= 0
-        let active = game.cell(game.selected).value == digit
         return VStack(spacing: 4) {
             Text("\(digit)")
                 .font(.digit(28))

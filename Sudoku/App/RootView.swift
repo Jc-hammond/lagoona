@@ -44,6 +44,16 @@ struct RootView: View {
                 NavigationStack { SettingsView(app: app) }
             }
         }
+        .overlay {
+            if let level = router.generating {
+                Label("Making a fresh \(level.name) puzzle…", systemImage: "sparkles")
+                    .font(.headline)
+                    .padding(.horizontal, 20).frame(height: 52)
+                    .glassEffect(.regular, in: .capsule)
+                    .transition(.opacity.combined(with: .scale(scale: 0.9)))
+            }
+        }
+        .animation(.snappy, value: router.generating)
         .tabViewStyle(.sidebarAdaptable)
         .tabBarMinimizeBehavior(.onScrollDown)
         .tint(palette.accentText)

@@ -19,7 +19,7 @@ struct NewGameSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Text("New game").font(.display(26))
+                Text("New game").displayFont(26)
                 Spacer()
                 Button("Close", systemImage: "xmark") { router.showNewGame = false }
                     .labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle)

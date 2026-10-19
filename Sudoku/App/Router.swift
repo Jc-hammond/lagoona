@@ -18,6 +18,8 @@ final class Router {
     var showNewGame = false
     /// Set when a new game would replace one in progress; the root asks to confirm.
     var pendingStart: Difficulty?
+    /// Set while a puzzle is being generated because none was ready.
+    var generating: Difficulty?
 
     let app: AppModel
 
@@ -41,10 +43,15 @@ final class Router {
     }
 
     private func start(_ difficulty: Difficulty) {
-        app.startGame(difficulty)
-        showNewGame = false
-        tab = .play
-        playPath = [.regular]
+        guard generating == nil else { return }
+        if !app.isReady(difficulty) { generating = difficulty }
+        Task {
+            await app.startGameWhenReady(difficulty)
+            generating = nil
+            showNewGame = false
+            tab = .play
+            playPath = [.regular]
+        }
     }
 
     func continueGame() {

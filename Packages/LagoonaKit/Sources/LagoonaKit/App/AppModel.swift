@@ -77,8 +77,21 @@ public final class AppModel {
     /// Starts a regular game, recording the old one as abandoned (or lost) if unfinished.
     @discardableResult
     public func startGame(_ difficulty: Difficulty) -> GameModel {
+        begin(supply.take(difficulty))
+    }
+
+    /// Like `startGame`, but never generates on the main thread.
+    @discardableResult
+    public func startGameWhenReady(_ difficulty: Difficulty) async -> GameModel {
+        begin(await supply.takeAsync(difficulty))
+    }
+
+    /// Whether `difficulty` can start instantly from the ready queue.
+    public func isReady(_ difficulty: Difficulty) -> Bool { supply.readyCount(difficulty) > 0 }
+
+    private func begin(_ puzzle: Puzzle) -> GameModel {
         if let old = regularGame { recordLeaving(old.state) }
-        let game = makeModel(GameState(puzzle: supply.take(difficulty)))
+        let game = makeModel(GameState(puzzle: puzzle))
         regularGame = game
         scheduleSave(.regularGame) { [store] in store.save(game.state, for: .regularGame) }
         Task { await supply.refill() }

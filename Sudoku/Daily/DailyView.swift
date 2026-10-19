@@ -14,7 +14,7 @@ struct DailyView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
-                    Text("Daily").font(.display(36)).accessibilityAddTraits(.isHeader)
+                    Text("Daily").displayFont(36).accessibilityAddTraits(.isHeader)
                     Spacer()
                     HStack(spacing: 0) {
                         Button("Previous month", systemImage: "chevron.left") { step(-1) }
@@ -29,7 +29,7 @@ struct DailyView: View {
                     .glassEffect(.regular.interactive(), in: .capsule)
                 }
                 HStack(alignment: .firstTextBaseline) {
-                    Text(monthTitle).font(.system(size: 20, weight: .semibold, design: .rounded))
+                    Text(monthTitle).displayFont(20, weight: .semibold)
                     Spacer()
                     Text("\(solvedCount) of \(availableCount) solved").font(.subheadline.weight(.bold)).foregroundStyle(palette.ink2)
                 }
@@ -139,8 +139,8 @@ struct DailyView: View {
         return HStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("TODAY · \(today.date.formatted(Date.FormatStyle(timeZone: TimeZone(identifier: "UTC")!).weekday(.wide)).uppercased())")
-                    .font(.label).foregroundStyle(palette.accent)
-                Text(DailyChallenges.difficulty(for: today).name).font(.display(28)).foregroundStyle(.white)
+                    .labelFont().foregroundStyle(palette.accent)
+                Text(DailyChallenges.difficulty(for: today).name).displayFont(28).foregroundStyle(.white)
                 Text(status == .solved ? "Solved. See you tomorrow." : "Same puzzle for everyone").font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.7))
             }
             Spacer()
@@ -154,7 +154,7 @@ struct DailyView: View {
         .padding(20)
         .background(palette.isDark ? palette.surface : palette.ink, in: .rect(cornerRadius: 28))
         .overlay(alignment: .bottomTrailing) {
-            Text("\(today.day)").font(.display(140)).foregroundStyle(palette.accent.opacity(0.14))
+            Text("\(today.day)").displayFont(140).foregroundStyle(palette.accent.opacity(0.14))
                 .fixedSize()
                 .offset(x: -96, y: 44).allowsHitTesting(false).accessibilityHidden(true)
         }

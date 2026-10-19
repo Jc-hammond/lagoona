@@ -90,6 +90,14 @@ struct PersistenceTests {
 @MainActor
 @Suite("App: regular games and records")
 struct RegularGameTests {
+    @Test func startingWhenReadyGeneratesOffTheMainThread() async {
+        let app = makeApp()
+        #expect(!app.isReady(.master))
+        let game = await app.startGameWhenReady(.master)
+        #expect(game.difficulty == .master)
+        #expect(app.regularGame === game)
+    }
+
     @Test func replacingUnfinishedGameRecordsAbandoned() {
         let app = makeApp()
         #expect(!app.hasGameInProgress)

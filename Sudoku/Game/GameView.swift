@@ -101,7 +101,7 @@ struct GameView: View {
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .principal) {
             VStack(spacing: 0) {
-                Text(title).font(.system(size: 17, weight: .semibold, design: .rounded))
+                Text(title).displayFont(17, weight: .semibold)
                 if case .daily = game.state.kind {
                     Text(game.difficulty.name).font(.caption.weight(.semibold)).foregroundStyle(palette.ink2)
                 }
@@ -139,7 +139,7 @@ struct GameView: View {
     private var statsRow: some View {
         HStack {
             VStack(alignment: .leading, spacing: 3) {
-                Text("MISTAKES").font(.label).foregroundStyle(palette.ink2)
+                Text("MISTAKES").labelFont().foregroundStyle(palette.ink2)
                 if game.isMistakeLimitActive {
                     HStack(spacing: 5) {
                         ForEach(0..<GameState.mistakeLimit, id: \.self) { m in
@@ -158,7 +158,7 @@ struct GameView: View {
             }
             Spacer()
             VStack(spacing: 3) {
-                Text("PROGRESS").font(.label).foregroundStyle(palette.ink2)
+                Text("PROGRESS").labelFont().foregroundStyle(palette.ink2)
                 Text("\(Int((game.progress * 100).rounded()))%")
                     .font(.digit(17, weight: .semibold))
                     .contentTransition(.numericText())
@@ -166,7 +166,7 @@ struct GameView: View {
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 3) {
-                Text("TIME").font(.label).foregroundStyle(palette.ink2)
+                Text("TIME").labelFont().foregroundStyle(palette.ink2)
                 if app.settings.options.showTimer {
                     TimelineView(.periodic(from: .now, by: 1)) { _ in
                         Text(formatElapsed(game.elapsed)).font(.digit(17, weight: .semibold))
@@ -208,7 +208,7 @@ struct GameView: View {
 
     private var pausedPanel: some View {
         VStack(spacing: 10) {
-            Text("PAUSED").font(.label).foregroundStyle(palette.ink2)
+            Text("PAUSED").labelFont().foregroundStyle(palette.ink2)
             Text(formatElapsed(game.elapsed)).font(.digit(44, weight: .bold))
             Text("The board is hidden so the clock stays honest.").font(.subheadline.weight(.semibold)).foregroundStyle(palette.ink2)
             Button { game.resume() } label: { Text("Resume").font(.headline).frame(maxWidth: .infinity) }
@@ -221,8 +221,8 @@ struct GameView: View {
 
     private var lostPanel: some View {
         VStack(spacing: 10) {
-            Text("THREE STRIKES").font(.label).foregroundStyle(palette.ink2)
-            Text("So close — \(Int((game.progress * 100).rounded()))%").font(.display(28))
+            Text("THREE STRIKES").labelFont().foregroundStyle(palette.ink2)
+            Text("So close — \(Int((game.progress * 100).rounded()))%").displayFont(28)
             if game.canUseSecondChance {
                 Button { game.useSecondChance() } label: { Text("Second chance").font(.headline).frame(maxWidth: .infinity) }
                     .buttonStyle(.glassProminent).controlSize(.large).tint(palette.accent)

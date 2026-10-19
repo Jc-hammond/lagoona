@@ -16,7 +16,7 @@ struct StatsView: View {
         let stats = app.stats(for: level)
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Stats").font(.display(36)).accessibilityAddTraits(.isHeader)
+                Text("Stats").displayFont(36).accessibilityAddTraits(.isHeader)
                 Picker("Difficulty", selection: $level) {
                     ForEach(levels, id: \.self) { l in Text(l?.name ?? "All").tag(l) }
                 }
@@ -25,12 +25,12 @@ struct StatsView: View {
 
                 HStack(alignment: .bottom) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("BEST TIME").font(.label).foregroundStyle(palette.ink2)
+                        Text("BEST TIME").labelFont().foregroundStyle(palette.ink2)
                         Text(stats.best.map(formatElapsed) ?? "—").font(.digit(52, weight: .bold)).contentTransition(.numericText())
                     }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 4) {
-                        Text("AVERAGE").font(.label).foregroundStyle(palette.ink2)
+                        Text("AVERAGE").labelFont().foregroundStyle(palette.ink2)
                         Text(stats.average.map(formatElapsed) ?? "—").font(.digit(22, weight: .semibold)).contentTransition(.numericText())
                     }
                     .padding(.bottom, 4)
@@ -60,7 +60,7 @@ struct StatsView: View {
 
     private func tile(_ label: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(label).font(.label).foregroundStyle(palette.ink2)
+            Text(label).labelFont().foregroundStyle(palette.ink2)
             Text(value).font(.digit(26, weight: .semibold)).contentTransition(.numericText())
         }
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -32,7 +32,7 @@ struct HomeView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(app.today.longLabel).font(.subheadline.weight(.bold)).foregroundStyle(palette.ink2)
                 (Text("Lagoona") + Text(".").foregroundStyle(palette.accent))
-                    .font(.display(36))
+                    .displayFont(36)
                     .accessibilityAddTraits(.isHeader)
             }
             Spacer()
@@ -70,7 +70,7 @@ struct HomeView: View {
             let puzzle = app.dailyPuzzle(for: app.today)
             heroBoard(values: puzzle.givens.cells, givens: puzzle.givens) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("TODAY'S DAILY").font(.label).foregroundStyle(palette.accentText)
+                    Text("TODAY'S DAILY").labelFont().foregroundStyle(palette.accentText)
                     Text("\(puzzle.difficulty.name) · \(app.today.shortLabel)").font(.headline)
                 }
                 Spacer(minLength: 12)
@@ -100,7 +100,7 @@ struct HomeView: View {
     private var newGame: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
-                Text("New game").font(.system(size: 20, weight: .semibold, design: .rounded))
+                Text("New game").displayFont(20, weight: .semibold)
                 Spacer()
                 Button("More options") { router.showNewGame = true }
                     .font(.subheadline.weight(.heavy))

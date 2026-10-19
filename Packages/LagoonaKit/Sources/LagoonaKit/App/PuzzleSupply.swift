@@ -20,13 +20,23 @@ final class PuzzleSupply {
 
     /// A ready puzzle if there is one, otherwise one generated on the spot.
     func take(_ difficulty: Difficulty) -> Puzzle {
-        if var queue = queues[difficulty], !queue.isEmpty {
-            let puzzle = queue.removeFirst()
-            queues[difficulty] = queue
-            store.save(queues, for: .supply)
-            return puzzle
-        }
-        return PuzzleEngine.generate(difficulty, seed: seed())
+        takeReady(difficulty) ?? PuzzleEngine.generate(difficulty, seed: seed())
+    }
+
+    /// A ready puzzle, or nil if the queue for `difficulty` is empty.
+    func takeReady(_ difficulty: Difficulty) -> Puzzle? {
+        guard var queue = queues[difficulty], !queue.isEmpty else { return nil }
+        let puzzle = queue.removeFirst()
+        queues[difficulty] = queue
+        store.save(queues, for: .supply)
+        return puzzle
+    }
+
+    /// A ready puzzle, or one generated off the main thread.
+    func takeAsync(_ difficulty: Difficulty) async -> Puzzle {
+        if let ready = takeReady(difficulty) { return ready }
+        let s = seed()
+        return await Task.detached(priority: .userInitiated) { PuzzleEngine.generate(difficulty, seed: s) }.value
     }
 
     /// Generates missing puzzles off the main thread, one at a time.
