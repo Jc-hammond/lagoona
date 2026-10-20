@@ -219,7 +219,7 @@ public final class AppModel {
         let previousBest = stats(for: state.puzzle.difficulty).best
         let elapsed = currentElapsed(state)
         lastResult = GameResult(
-            puzzle: state.puzzle, daily: day, elapsed: elapsed, mistakes: state.mistakes,
+            puzzle: Puzzle(givens: state.puzzle.givens, solution: state.solution, difficulty: state.puzzle.difficulty), daily: day, elapsed: elapsed, mistakes: state.mistakes,
             hintsUsed: GameState.hintsPerGame - state.hintsLeft, previousBest: previousBest
         )
         // A daily counts once, however many times it's replayed.

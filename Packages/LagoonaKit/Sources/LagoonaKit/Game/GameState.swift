@@ -32,6 +32,12 @@ public struct GameState: Codable, Equatable, Sendable {
     var elapsed: TimeInterval
     var status: Status
     var history: [Snapshot]
+    /// Set when the player's numbers led to a different valid solution than the stored one
+    /// (only possible if a puzzle ever has more than one). Optional so older saves decode.
+    var chosenSolution: Board?
+
+    /// The solution this game is judged against.
+    public var solution: Board { chosenSolution ?? puzzle.solution }
 
     public init(puzzle: Puzzle, kind: Kind = .regular, id: UUID = UUID()) {
         self.id = id

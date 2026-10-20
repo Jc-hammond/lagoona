@@ -396,3 +396,67 @@ struct TimerTests {
         #expect(formatElapsed(3_725) == "1:02:05")
     }
 }
+
+/// A puzzle with exactly two solutions: the sample solution with a swappable
+/// "deadly rectangle" blanked out, so the four cells can be filled either way.
+func twoSolutionPuzzle() -> (puzzle: Puzzle, alternate: Board, cells: [Int]) {
+    let s = sampleSolution
+    for r1 in 0..<9 { for r2 in (r1 + 1)..<9 { for c1 in 0..<9 { for c2 in (c1 + 1)..<9 {
+        let sameBand = r1 / 3 == r2 / 3, sameStack = c1 / 3 == c2 / 3
+        guard sameBand != sameStack else { continue } // the rectangle must span exactly two boxes
+        let a = r1 * 9 + c1, b = r1 * 9 + c2, c = r2 * 9 + c1, d = r2 * 9 + c2
+        guard s[a] == s[d], s[b] == s[c], s[a] != s[b] else { continue }
+        var givens = s
+        for i in [a, b, c, d] { givens[i] = 0 }
+        guard PuzzleEngine.solutionCount(givens, limit: 3) == 2 else { continue }
+        var alternate = s
+        alternate[a] = s[b]; alternate[b] = s[a]; alternate[c] = s[d]; alternate[d] = s[c]
+        return (Puzzle(givens: givens, solution: s, difficulty: .easy), alternate, [a, b, c, d])
+    }}}}
+    fatalError("no deadly rectangle in the sample solution")
+}
+
+@MainActor
+@Suite("Game model: puzzles with more than one solution")
+struct MultipleSolutionTests {
+    @Test func theOtherValidSolutionIsAcceptedAndWins() {
+        let (puzzle, alternate, cells) = twoSolutionPuzzle()
+        let game = makeGame(puzzle)
+        for i in cells {
+            game.select(i)
+            game.place(alternate[i])
+            #expect(!game.cell(i).isWrongVisible, "cell \(i) fits a valid solution")
+        }
+        #expect(game.mistakes == 0)
+        #expect(game.status == .won)
+    }
+
+    @Test func choosingOneSolutionMakesTheRestFollowIt() {
+        let (puzzle, alternate, cells) = twoSolutionPuzzle()
+        let game = makeGame(puzzle)
+        game.select(cells[0])
+        game.place(alternate[cells[0]])
+        // Now the stored solution's value no longer fits the second cell.
+        game.select(cells[1])
+        game.place(sampleSolution[cells[1]])
+        #expect(game.mistakes == 1)
+        game.erase()
+        game.hint() // the hint follows the chosen solution
+        #expect(game.cell(cells[1]).value == alternate[cells[1]])
+    }
+
+    @Test func choiceSurvivesSaveAndRestore() throws {
+        let (puzzle, alternate, cells) = twoSolutionPuzzle()
+        let game = makeGame(puzzle)
+        game.select(cells[0])
+        game.place(alternate[cells[0]])
+        let data = try JSONEncoder().encode(game.state)
+        let restored = makeGame(puzzle)
+        let decoded = try JSONDecoder().decode(GameState.self, from: data)
+        let model = GameModel(state: decoded, options: GameOptions(), clock: TestClock())
+        _ = restored
+        for i in cells.dropFirst() { model.select(i); model.place(alternate[i]) }
+        #expect(model.status == .won)
+        #expect(model.mistakes == 0)
+    }
+}

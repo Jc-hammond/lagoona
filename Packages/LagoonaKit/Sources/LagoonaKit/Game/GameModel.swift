@@ -68,7 +68,17 @@ public final class GameModel {
     private var isBoardFull: Bool { !state.values.contains(0) }
 
     private func isGiven(_ i: Int) -> Bool { state.puzzle.givens[i] != 0 }
-    private func isCorrect(_ i: Int) -> Bool { state.values[i] == state.puzzle.solution[i] }
+    private func isCorrect(_ i: Int) -> Bool { state.values[i] == state.solution[i] }
+
+    /// If `digit` at `i` doesn't match the current solution but still leads to a valid
+    /// finished grid (keeping the givens and every correct number), switch to that grid.
+    private func adoptAlternateSolution(placing digit: Int, at i: Int) {
+        guard digit != state.solution[i] else { return }
+        var board = Board()
+        for j in 0..<81 where j != i && (isGiven(j) || isCorrect(j)) { board[j] = state.values[j] }
+        board[i] = digit
+        if let other = PuzzleEngine.solve(board) { state.chosenSolution = other }
+    }
     private func isWrong(_ i: Int) -> Bool { state.values[i] != 0 && !isCorrect(i) }
 
     public func cell(_ i: Int) -> CellState {
@@ -148,6 +158,7 @@ public final class GameModel {
         let i = state.selected
         guard canEdit(i), state.values[i] != digit else { return }
         pushHistory(i)
+        adoptAlternateSolution(placing: digit, at: i)
         state.values[i] = digit
         state.notes[i] = 0
 
@@ -204,7 +215,7 @@ public final class GameModel {
             : (0..<81).first { !isGiven($0) && !isCorrect($0) }
         guard let i = target else { return }
         pushHistory(i)
-        state.values[i] = state.puzzle.solution[i]
+        state.values[i] = state.solution[i]
         state.notes[i] = 0
         state.hintsLeft -= 1
         state.usedHint = true
@@ -284,7 +295,7 @@ public final class GameModel {
     /// Debug builds only: fills every cell but the last `remaining` with the solution.
     public func debugFill(leaving remaining: Int) {
         let open = (0..<81).filter { !isGiven($0) && !isCorrect($0) }
-        for i in open.dropLast(remaining) { state.values[i] = state.puzzle.solution[i] }
+        for i in open.dropLast(remaining) { state.values[i] = state.solution[i] }
         if let last = open.suffix(remaining).first { state.selected = last }
         changed()
     }

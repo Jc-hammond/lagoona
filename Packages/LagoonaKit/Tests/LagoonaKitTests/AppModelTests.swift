@@ -226,7 +226,7 @@ struct DailyTests {
         daily.restart()
         solveAll(daily)
         #expect(app.records.count == 1)
-        #expect(app.lastResult?.puzzle == daily.puzzle) // results still shown for the replay
+        #expect(app.lastResult?.puzzle.givens == daily.puzzle.givens) // results still shown for the replay
     }
 }
 

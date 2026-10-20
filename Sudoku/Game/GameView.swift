@@ -62,7 +62,7 @@ struct GameView: View {
                 if !reduceMotion { confetti += 1 }
                 Task {
                     try? await Task.sleep(for: .seconds(1.0))
-                    showResults = app.lastResult?.puzzle == game.puzzle
+                    showResults = app.lastResult?.puzzle.givens == game.puzzle.givens
                 }
             }
         }
