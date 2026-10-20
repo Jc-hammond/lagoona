@@ -38,6 +38,31 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 5))
     }
 
+    /// Regression: pencil marks used to make their cell taller and knock the row out of line.
+    func testNotesDoNotChangeCellSizes() {
+        app.buttons["Skip"].tap()
+        app.buttons["Start Easy"].tap()
+        XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 10))
+
+        let cells = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Row '"))
+        let empty = cells.matching(NSPredicate(format: "label ENDSWITH 'empty'")).firstMatch
+        XCTAssertTrue(empty.waitForExistence(timeout: 5))
+        let row = String(empty.label.split(separator: ",")[0])  // "Row 4"
+        empty.tap()
+
+        app.buttons["Notes"].tap()
+        for digit in ["1", "2", "5", "9"] { app.buttons[digit].tap() }
+        app.buttons["Notes"].tap()
+
+        let frames = (1...9).map { column in
+            cells.matching(NSPredicate(format: "label BEGINSWITH %@", "\(row), column \(column),")).firstMatch.frame
+        }
+        for f in frames {
+            XCTAssertEqual(f.height, frames[0].height, accuracy: 0.5, "every cell in \(row) keeps the same height")
+            XCTAssertEqual(f.minY, frames[0].minY, accuracy: 0.5, "every cell in \(row) stays on the same line")
+        }
+    }
+
     func testTabsOpen() {
         app.buttons["Skip"].tap()
         for tab in ["Daily", "Stats", "Settings", "Play"] {

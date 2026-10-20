@@ -7,6 +7,8 @@ struct NewGameSheet: View {
     @Environment(Router.self) private var router
     @Environment(\.palette) private var palette
     @State private var level: Difficulty = .medium
+    /// Measured content height, so the sheet hugs its content instead of going full screen.
+    @State private var contentHeight: CGFloat = 640
 
     private let descriptions: [Difficulty: String] = [
         .easy: "Warm-up · singles only",
@@ -51,8 +53,12 @@ struct NewGameSheet: View {
             .buttonStyle(.glassProminent).controlSize(.extraLarge).tint(palette.accent).foregroundStyle(palette.onAccent)
         }
         .padding(20)
+        .padding(.top, 8)
         .foregroundStyle(palette.ink)
-        .presentationDetents([.large])
+        .fixedSize(horizontal: false, vertical: true)
+        .onGeometryChange(for: CGFloat.self, of: \.size.height) { contentHeight = $0 }
+        .frame(maxHeight: .infinity, alignment: .top)
+        .presentationDetents([.height(contentHeight)])
         .presentationDragIndicator(.visible)
     }
 

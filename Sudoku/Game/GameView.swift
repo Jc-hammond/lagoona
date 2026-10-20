@@ -128,6 +128,12 @@ struct GameView: View {
                     Text(game.canFillAllNotes ? "Pencils every candidate. Not a hint." : "Available on Hard and above")
                 }
                 .disabled(!game.canFillAllNotes || game.status != .playing)
+                Button(
+                    app.settings.options.showTimer ? "Hide timer" : "Show timer",
+                    systemImage: app.settings.options.showTimer ? "eye.slash" : "eye"
+                ) {
+                    app.updateSettings { $0.options.showTimer.toggle() }
+                }
                 Button("How to play", systemImage: "questionmark.circle") { showHowTo = true }
                 Button("Game settings", systemImage: "slider.horizontal.3") { showSettings = true }
             } label: {
@@ -210,7 +216,9 @@ struct GameView: View {
     private var pausedPanel: some View {
         VStack(spacing: 10) {
             Text("PAUSED").labelFont().foregroundStyle(palette.ink2)
-            Text(formatElapsed(game.elapsed)).font(.digit(44, weight: .bold))
+            if app.settings.options.showTimer {
+                Text(formatElapsed(game.elapsed)).font(.digit(44, weight: .bold))
+            }
             Text("The board is hidden so the clock stays honest.").font(.subheadline.weight(.semibold)).foregroundStyle(palette.ink2)
             Button { game.resume() } label: { Text("Resume").font(.headline).frame(maxWidth: .infinity) }
                 .buttonStyle(.glassProminent).controlSize(.large).tint(palette.accent)

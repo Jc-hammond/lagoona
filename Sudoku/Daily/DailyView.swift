@@ -13,25 +13,26 @@ struct DailyView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                HStack {
-                    Text("Daily").displayFont(36).accessibilityAddTraits(.isHeader)
-                    Spacer()
-                    HStack(spacing: 0) {
-                        Button("Previous month", systemImage: "chevron.left") { step(-1) }
-                            .disabled(shownMonth <= DailyChallenges.firstDay.firstOfMonth)
-                        Button("Next month", systemImage: "chevron.right") { step(1) }
-                            .disabled(shownMonth >= app.today.firstOfMonth)
+                Text("Daily").displayFont(36).accessibilityAddTraits(.isHeader)
+                    .padding(.top, 8)
+                // Month switcher: the arrows sit next to the month they change.
+                HStack(alignment: .center, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(monthTitle).displayFont(20, weight: .semibold)
+                            .contentTransition(.numericText())
+                        Text("\(solvedCount) of \(availableCount) solved")
+                            .font(.subheadline.weight(.bold)).foregroundStyle(palette.ink2)
                     }
-                    .labelStyle(.iconOnly)
-                    .font(.system(size: 16, weight: .semibold))
-                    .buttonStyle(.plain)
-                    .frame(width: 96, height: 44)
-                    .glassEffect(.regular.interactive(), in: .capsule)
-                }
-                HStack(alignment: .firstTextBaseline) {
-                    Text(monthTitle).displayFont(20, weight: .semibold)
                     Spacer()
-                    Text("\(solvedCount) of \(availableCount) solved").font(.subheadline.weight(.bold)).foregroundStyle(palette.ink2)
+                    // Only worth showing once there's another month to visit.
+                    if canGoBack || canGoForward {
+                        GlassEffectContainer(spacing: 8) {
+                            HStack(spacing: 8) {
+                                monthButton("Previous month", "chevron.left", enabled: canGoBack) { step(-1) }
+                                monthButton("Next month", "chevron.right", enabled: canGoForward) { step(1) }
+                            }
+                        }
+                    }
                 }
                 calendar
                 legend
@@ -45,6 +46,23 @@ struct DailyView: View {
         .background(palette.ground.ignoresSafeArea())
         .toolbarVisibility(.hidden, for: .navigationBar)
         .foregroundStyle(palette.ink)
+    }
+
+    private var canGoBack: Bool { shownMonth > DailyChallenges.firstDay.firstOfMonth }
+    private var canGoForward: Bool { shownMonth < app.today.firstOfMonth }
+
+    private func monthButton(_ label: String, _ symbol: String, enabled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 17, weight: .semibold))
+                .frame(width: 44, height: 44)
+                .contentShape(.circle)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(palette.ink.opacity(enabled ? 1 : 0.3))
+        .glassEffect(enabled ? .regular.interactive() : .regular, in: .circle)
+        .disabled(!enabled)
+        .accessibilityLabel(label)
     }
 
     private func step(_ months: Int) {
@@ -152,11 +170,16 @@ struct DailyView: View {
             .accessibilityLabel(status == .solved ? "Today's daily solved" : "Play today's challenge")
         }
         .padding(20)
-        .background(palette.isDark ? palette.surface : palette.ink, in: .rect(cornerRadius: 28))
-        .overlay(alignment: .bottomTrailing) {
-            Text("\(today.day)").displayFont(140).foregroundStyle(palette.accent.opacity(0.14))
-                .fixedSize()
-                .offset(x: -96, y: 44).allowsHitTesting(false).accessibilityHidden(true)
+        // The big date sits behind the button, never behind the text.
+        .background(alignment: .trailing) {
+            ZStack(alignment: .trailing) {
+                palette.isDark ? palette.surface : palette.ink
+                Text("\(today.day)").font(.system(size: 150, weight: .bold, design: .rounded))
+                    .foregroundStyle(palette.accent.opacity(0.12))
+                    .fixedSize()
+                    .offset(x: 18, y: 18)
+            }
+            .accessibilityHidden(true)
         }
         .clipShape(.rect(cornerRadius: 28))
     }

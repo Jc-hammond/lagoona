@@ -52,20 +52,31 @@ struct BoardView: View {
     @State private var boardSize = CGSize.zero
     @Namespace private var boardSpace
 
+    /// Box gaps are 2 pt, cell gaps 1 pt, plus the outer inset on both sides.
+    private static let fixedSpacing = 2 * BoardShape.inset + 2 * 2 + 6 * 1
+
     var body: some View {
-        VStack(spacing: 2) {
-            ForEach(0..<3, id: \.self) { boxRow in
-                HStack(spacing: 2) {
-                    ForEach(0..<3, id: \.self) { boxColumn in
-                        box(boxRow * 3 + boxColumn)
+        // Measure once and give every cell the same exact size, so nothing inside
+        // a cell (notes, digits, animations) can change how the grid divides up.
+        Color.clear
+            .aspectRatio(1, contentMode: .fit)
+            .onGeometryChange(for: CGSize.self, of: \.size) { boardSize = $0 }
+            .overlay {
+                let side = min(boardSize.width, boardSize.height)
+                let cellSize = max(0, (side - Self.fixedSpacing) / 9).rounded(.down)
+                VStack(spacing: 2) {
+                    ForEach(0..<3, id: \.self) { boxRow in
+                        HStack(spacing: 2) {
+                            ForEach(0..<3, id: \.self) { boxColumn in
+                                box(boxRow * 3 + boxColumn, cellSize: cellSize)
+                            }
+                        }
                     }
                 }
+                .padding(BoardShape.inset)
+                .background(palette.boxLine, in: .rect(cornerRadius: BoardShape.outerRadius, style: .continuous))
+                .opacity(cellSize > 0 ? 1 : 0)
             }
-        }
-        .padding(BoardShape.inset)
-        .background(palette.boxLine, in: .rect(cornerRadius: BoardShape.outerRadius, style: .continuous))
-        .aspectRatio(1, contentMode: .fit)
-        .onGeometryChange(for: CGSize.self, of: \.size) { boardSize = $0 }
         .simultaneousGesture(dragToSelect)
         .onChange(of: game.feedbackSequence) { apply(game.lastFeedback) }
         .accessibilityElement(children: .contain)
@@ -90,7 +101,7 @@ struct BoardView: View {
             }
     }
 
-    private func box(_ b: Int) -> some View {
+    private func box(_ b: Int, cellSize: CGFloat) -> some View {
         let first = (b / 3) * 27 + (b % 3) * 3
         return VStack(spacing: 1) {
             ForEach(0..<3, id: \.self) { r in
@@ -98,6 +109,7 @@ struct BoardView: View {
                     ForEach(0..<3, id: \.self) { c in
                         let i = first + r * 9 + c
                         CellView(cell: game.cell(i), selectedValue: game.cell(game.selected).value, effect: effects[i], reduceMotion: reduceMotion)
+                            .frame(width: cellSize, height: cellSize)
                             .onTapGesture { if isInteractive { game.select(i) } }
                             .onLongPressGesture(minimumDuration: 0.45) { if isInteractive { game.select(i); game.erase() } }
                             .accessibilityAddTraits(.isButton)
@@ -156,29 +168,36 @@ struct CellView: View {
     }
 
     var body: some View {
-        ZStack {
-            background
-                .keyframeAnimator(initialValue: Motion(), trigger: effect?.token) { content, m in
-                    content
-                        .overlay(BoardShape.cellShape(cell.index).fill(palette.surface.opacity(m.cover)))
-                        .overlay(BoardShape.cellShape(cell.index).fill(palette.accent.opacity(m.flash)))
-                } keyframes: { _ in
-                    keyframes(for: effect)
-                }
-            if cell.value != 0 {
-                Text("\(cell.value)")
-                    .font(.digit(25, weight: cell.isGiven ? .semibold : .medium))
-                    .foregroundStyle(cell.isGiven ? palette.ink : cell.isWrongVisible ? palette.error : palette.user)
-                    .underline(cell.isWrongVisible, color: palette.error)
-                    .id(cell.value)
-                    .transition(reduceMotion ? .opacity : .scale(scale: 0.55).combined(with: .opacity))
-            } else if !cell.notes.isEmpty {
-                notes.transition(.opacity)
+        // The cell's size comes only from the board: a square that fills its slot.
+        // Digits and notes are overlays, so they can never stretch a row.
+        Color.clear
+            .background {
+                background
+                    .keyframeAnimator(initialValue: Motion(), trigger: effect?.token) { content, m in
+                        content
+                            .overlay(BoardShape.cellShape(cell.index).fill(palette.surface.opacity(m.cover)))
+                            .overlay(BoardShape.cellShape(cell.index).fill(palette.accent.opacity(m.flash)))
+                    } keyframes: { _ in
+                        keyframes(for: effect)
+                    }
             }
-        }
-        .animation(reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.32, dampingFraction: 0.62), value: cell.value)
-        .animation(.easeOut(duration: 0.18), value: cell.notes)
-        .aspectRatio(1, contentMode: .fit)
+            .overlay {
+                ZStack {
+                    if cell.value != 0 {
+                        Text("\(cell.value)")
+                            .font(.digit(25, weight: cell.isGiven ? .semibold : .medium))
+                            .minimumScaleFactor(0.5)
+                            .foregroundStyle(cell.isGiven ? palette.ink : cell.isWrongVisible ? palette.error : palette.user)
+                            .underline(cell.isWrongVisible, color: palette.error)
+                            .id(cell.value)
+                            .transition(reduceMotion ? .opacity : .scale(scale: 0.55).combined(with: .opacity))
+                    } else if !cell.notes.isEmpty {
+                        notes.transition(.opacity)
+                    }
+                }
+                .animation(reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.32, dampingFraction: 0.62), value: cell.value)
+                .animation(.easeOut(duration: 0.18), value: cell.notes)
+            }
         .contentShape(.rect)
         .clipShape(BoardShape.cellShape(cell.index))
         .keyframeAnimator(initialValue: Motion(), trigger: effect?.token) { content, m in
@@ -190,6 +209,7 @@ struct CellView: View {
         } keyframes: { _ in
             keyframes(for: effect)
         }
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
     }
 
@@ -295,6 +315,8 @@ struct CellView: View {
                         let on = cell.notes.contains(d)
                         Text(on ? "\(d)" : " ")
                             .font(.digit(12, weight: .semibold))
+                            .minimumScaleFactor(0.5)
+                            .lineLimit(1)
                             .foregroundStyle(on && d == selectedValue ? Color.black.opacity(0.85) : palette.ink2)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .background(on && d == selectedValue ? palette.noteHighlight : .clear, in: .rect(cornerRadius: 3))
