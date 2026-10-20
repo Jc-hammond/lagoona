@@ -51,6 +51,7 @@ struct NewGameSheet: View {
                 Text("Start \(level.name)").font(.headline).frame(maxWidth: .infinity)
             }
             .buttonStyle(.glassProminent).controlSize(.extraLarge).tint(palette.accent).foregroundStyle(palette.onAccent)
+            .accessibilityIdentifier("newGameStart")
         }
         .padding(20)
         .padding(.top, 8)
@@ -59,6 +60,7 @@ struct NewGameSheet: View {
         .onGeometryChange(for: CGFloat.self, of: \.size.height) { contentHeight = $0 }
         .frame(maxHeight: .infinity, alignment: .top)
         .presentationDetents([.height(contentHeight)])
+        .startConfirmation(router: router, app: app, active: true)
         .presentationDragIndicator(.visible)
     }
 

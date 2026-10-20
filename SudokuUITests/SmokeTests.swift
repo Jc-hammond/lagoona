@@ -63,6 +63,30 @@ final class SmokeTests: XCTestCase {
         }
     }
 
+    /// Regression (TestFlight build 4): after starting from the New game sheet and going
+    /// back, Continue did nothing and Home had no tab bar.
+    func testContinueAfterStartingFromSheet() {
+        app.buttons["Skip"].tap()
+        app.buttons["New game"].tap()
+        let start = app.buttons["newGameStart"]
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        start.tap()
+        XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 15), "game opens")
+
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        let resume = app.buttons["Continue"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 3), "Home shows its tab bar")
+        resume.tap()
+        XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 5), "Continue reopens the game")
+
+        // And once more, to catch a stale path on the second trip.
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(resume.waitForExistence(timeout: 5))
+        resume.tap()
+        XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 5), "Continue works every time")
+    }
+
     func testTabsOpen() {
         app.buttons["Skip"].tap()
         for tab in ["Daily", "Stats", "Settings", "Play"] {

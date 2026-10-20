@@ -66,17 +66,8 @@ struct RootView: View {
                 .environment(router)
                 .navigationTransition(.zoom(sourceID: "newGame", in: zoom))
         }
-        .alert("Start a new game?", isPresented: Binding(
-            get: { router.pendingStart != nil },
-            set: { if !$0 { router.pendingStart = nil } }
-        )) {
-            Button("Start new game", role: .destructive) { router.confirmPendingStart() }
-            Button("Keep playing", role: .cancel) { router.pendingStart = nil }
-        } message: {
-            if let game = app.regularGame {
-                Text("Your \(game.difficulty.name) game in progress will end.")
-            }
-        }
+        // While the New game sheet is up, the sheet shows this instead.
+        .startConfirmation(router: router, app: app, active: !router.showNewGame)
         .fullScreenCover(isPresented: Binding(
             get: { !app.settings.introSeen },
             set: { _ in }
@@ -97,5 +88,33 @@ struct RootView: View {
                 GameView(game: game, app: app).navigationTransition(.zoom(sourceID: "homeBoard", in: zoom))
             }
         }
+    }
+}
+
+/// "Start a new game?" when one is in progress. Attached to whichever screen is on top,
+/// since an alert can't appear from a view hidden under a sheet.
+struct StartConfirmation: ViewModifier {
+    @Bindable var router: Router
+    let app: AppModel
+    let active: Bool
+
+    func body(content: Content) -> some View {
+        content.alert("Start a new game?", isPresented: Binding(
+            get: { active && router.pendingStart != nil },
+            set: { if !$0 { router.pendingStart = nil } }
+        )) {
+            Button("Start new game", role: .destructive) { router.confirmPendingStart() }
+            Button("Keep playing", role: .cancel) { router.pendingStart = nil }
+        } message: {
+            if let game = app.regularGame {
+                Text("Your \(game.difficulty.name) game in progress will end.")
+            }
+        }
+    }
+}
+
+extension View {
+    func startConfirmation(router: Router, app: AppModel, active: Bool) -> some View {
+        modifier(StartConfirmation(router: router, app: app, active: active))
     }
 }

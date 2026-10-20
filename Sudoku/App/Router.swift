@@ -48,20 +48,44 @@ final class Router {
         Task {
             await app.startGameWhenReady(difficulty)
             generating = nil
-            showNewGame = false
-            tab = .play
-            playPath = [.regular]
+            await dismissNewGameSheet()
+            show(.regular, on: .play)
         }
     }
 
     func continueGame() {
-        tab = .play
-        playPath = [.regular]
+        show(.regular, on: .play)
     }
 
     func openDaily(_ day: DayKey, fromTab tab: AppTab) {
         guard app.openDaily(day) != nil else { return }
-        if tab == .daily { dailyPath = [.daily(day)] } else { self.tab = .play; playPath = [.daily(day)] }
+        show(.daily(day), on: tab == .daily ? .daily : .play)
+    }
+
+    /// Pushing while a sheet is still animating away can be dropped by SwiftUI, so close
+    /// the sheet and wait for it to finish first.
+    private func dismissNewGameSheet() async {
+        guard showNewGame else { return }
+        showNewGame = false
+        try? await Task.sleep(for: .milliseconds(450))
+    }
+
+    /// Opens `route` as the only screen on `tab`'s stack. If the path already says so
+    /// (a push that never appeared), reset it first so the push always happens.
+    private func show(_ route: Route, on tab: AppTab) {
+        self.tab = tab
+        let target = [route]
+        let current = tab == .daily ? dailyPath : playPath
+        guard current == target else { setPath(target, on: tab); return }
+        setPath([], on: tab)
+        Task { @MainActor in
+            await Task.yield()
+            self.setPath(target, on: tab)
+        }
+    }
+
+    private func setPath(_ path: [Route], on tab: AppTab) {
+        if tab == .daily { dailyPath = path } else { playPath = path }
     }
 
     /// From the results screen: back to Home with the New game sheet open.
