@@ -1,0 +1,12 @@
+[
+  {
+    "sha": "349cc43b805cded15bb3f59d751ab317b826967b",
+    "source": "refs/heads/main",
+    "destination": "refs/heads/migration/2026-11-08/5b349fb114ac/branches/main"
+  },
+  {
+    "sha": "5860b0dd01dce5225256e275be6806cb4ccf5f66",
+    "source": "refs/heads/migration/2026-11-08/working-5b349f",
+    "destination": "refs/heads/migration/2026-11-08/5b349fb114ac/branches/migration/2026-11-08/working-5b349f"
+  }
+]
