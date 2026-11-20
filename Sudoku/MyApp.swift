@@ -1,5 +1,7 @@
+import Combine
 import LagoonaKit
 import SwiftUI
+import UIKit
 
 @main
 struct LagoonaApp: App {
@@ -26,10 +28,18 @@ struct LagoonaApp: App {
         _router = State(initialValue: Router(app: app))
     }
 
+    private var dayChanges: some Publisher<Notification, Never> {
+        NotificationCenter.default.publisher(for: .NSCalendarDayChanged)
+            .merge(with: NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification))
+            .receive(on: RunLoop.main)
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView(app: app, router: router)
                 .task { await app.prepareSupply() }
+                // Midnight, a time zone change or a clock change: Home and Daily follow the new day.
+                .onReceive(dayChanges) { _ in app.refreshDay() }
         }
         .onChange(of: scenePhase) { _, phase in
             app.setAppActive(phase == .active)

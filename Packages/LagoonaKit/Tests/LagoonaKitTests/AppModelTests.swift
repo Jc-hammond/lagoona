@@ -229,6 +229,38 @@ struct DailyTests {
         #expect(app.lastResult?.puzzle.givens == daily.puzzle.givens) // results still shown for the replay
     }
 
+    @Test func crossingMidnightUpdatesToday() {
+        final class Flag: @unchecked Sendable { var fired = false }
+        let clock = TestClock(noon(2026, 10, 18))
+        let app = makeApp(clock: clock)
+        let oct18 = DayKey(year: 2026, month: 10, day: 18)
+        #expect(app.dailyStatus(oct18) == .today)
+        #expect(app.unplayedDailies(inMonthOf: oct18) == 18)
+
+        let sameDay = Flag()
+        withObservationTracking { _ = app.today } onChange: { sameDay.fired = true }
+        clock.advance(6 * 3600)
+        app.setAppActive(true)
+        #expect(!sameDay.fired) // nothing re-renders while it's still the same day
+
+        let nextDay = Flag()
+        withObservationTracking { _ = app.today } onChange: { nextDay.fired = true }
+        clock.advance(6 * 3600 + 30) // 00:00:30 on the 19th
+        app.setAppActive(true) // what the app does when it becomes active
+        #expect(nextDay.fired)
+        #expect(app.today == oct18.adding(days: 1))
+        #expect(app.dailyStatus(oct18) == .notPlayed)
+        #expect(app.dailyStatus(oct18.adding(days: 1)) == .today)
+        #expect(app.unplayedDailies(inMonthOf: app.today) == 19)
+
+        let timeChange = Flag()
+        withObservationTracking { _ = app.today } onChange: { timeChange.fired = true }
+        clock.advance(24 * 3600)
+        app.refreshDay() // what the app does on a day or significant time change
+        #expect(timeChange.fired)
+        #expect(app.today == oct18.adding(days: 2))
+    }
+
     @Test func dailySolveIsTheFirstSolve() throws {
         let clock = TestClock(noon(2026, 10, 18))
         let app = makeApp(clock: clock)

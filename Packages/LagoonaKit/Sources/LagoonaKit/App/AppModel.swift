@@ -51,6 +51,9 @@ public final class AppModel {
 
     /// Dailies started but not solved; each game itself is saved under its own key.
     private var startedDailies: Set<String>
+    /// The day as of the last `refreshDay()`. Views showing `today` depend on it, so they
+    /// re-render when the day rolls over instead of showing yesterday's daily.
+    private var observedDay: DayKey
     /// Not observed: filled lazily, sometimes while a view reads it.
     @ObservationIgnored private var releasedDailies: [String: Puzzle]
 
@@ -65,7 +68,7 @@ public final class AppModel {
     public init(
         store: Store,
         clock: GameClock = SystemClock(),
-        calendar: Calendar = .current,
+        calendar: Calendar = .autoupdatingCurrent,
         seed: @escaping @Sendable () -> UInt64 = { UInt64.random(in: .min ... .max) },
         saveDelay: Duration = .milliseconds(400)
     ) {
@@ -73,6 +76,7 @@ public final class AppModel {
         self.clock = clock
         self.calendar = calendar
         self.saveDelay = saveDelay
+        observedDay = DayKey(clock.now, calendar: calendar)
         supply = PuzzleSupply(store: store, seed: seed)
         settings = store.load(AppSettings.self, for: .settings) ?? AppSettings()
         records = store.load([GameRecord].self, for: .records) ?? []
@@ -142,7 +146,17 @@ public final class AppModel {
 
     // MARK: - Dailies
 
-    public var today: DayKey { DayKey(clock.now, calendar: calendar) }
+    public var today: DayKey {
+        _ = observedDay // the observation dependency; the value always comes from the clock
+        return DayKey(clock.now, calendar: calendar)
+    }
+
+    /// Call when the day may have changed (the app becomes active, the system reports a day
+    /// or significant time change). Views that read `today` update if it did.
+    public func refreshDay() {
+        let day = DayKey(clock.now, calendar: calendar)
+        if day != observedDay { observedDay = day }
+    }
 
     public var firstDailyDay: DayKey { DailyChallenges.firstDay }
 
@@ -218,6 +232,7 @@ public final class AppModel {
     // MARK: - Lifecycle
 
     public func setAppActive(_ active: Bool) {
+        if active { refreshDay() }
         regularGame?.setAppActive(active)
         openDailyGame?.setAppActive(active)
         if !active { flush() }
