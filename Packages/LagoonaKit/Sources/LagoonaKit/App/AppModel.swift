@@ -182,8 +182,11 @@ public final class AppModel {
         return day == today ? .today : .notPlayed
     }
 
-    public func isDailySolved(_ day: DayKey) -> Bool {
-        records.contains { $0.daily == day && $0.outcome == .solved }
+    public func isDailySolved(_ day: DayKey) -> Bool { dailySolve(day) != nil }
+
+    /// The solve that counts for `day` (the first), with its time, mistakes and hints.
+    public func dailySolve(_ day: DayKey) -> GameRecord? {
+        records.first { $0.daily == day && $0.outcome == .solved }
     }
 
     /// Past days in `month` (today included) that haven't been touched.

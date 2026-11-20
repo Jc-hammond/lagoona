@@ -15,6 +15,8 @@ struct GameView: View {
     @State private var confirmRestart = false
     @State private var showResults = false
     @State private var confetti = 0
+    /// The game was already won when this screen opened: show its summary, not the keypad.
+    @State private var openedSolved = false
     @FocusState private var focused: Bool
     @Namespace private var glass
     @Namespace private var zoom
@@ -52,7 +54,12 @@ struct GameView: View {
         .focusable()
         .focusEffectDisabled()
         .focused($focused)
-        .onAppear { focused = true; game.setOnScreen(true) }
+        .onAppear {
+            focused = true
+            game.setOnScreen(true)
+            openedSolved = game.status == .won
+        }
+        .onChange(of: game.status) { if game.status != .won { openedSolved = false } }
         .onDisappear { game.setOnScreen(false) }
         .onKeyPress(phases: .down, action: handleKey)
         .background { undoShortcut }
@@ -203,6 +210,7 @@ struct GameView: View {
                 switch game.status {
                 case .paused: pausedPanel
                 case .lost: lostPanel
+                case .won where openedSolved: solvedPanel
                 case .playing, .won: DockView(game: game, layout: layout)
                 }
             }
@@ -244,6 +252,40 @@ struct GameView: View {
         }
         .padding(24)
         .transition(.opacity.combined(with: .scale(scale: 0.96)))
+    }
+
+    /// Time, mistakes and hints of the solve that counts (a daily's first), else this game's.
+    private var solvedSummary: (elapsed: TimeInterval, mistakes: Int, hints: Int) {
+        if case let .daily(key) = game.state.kind, let day = DayKey(key: key), let solve = app.dailySolve(day) {
+            return (solve.elapsed, solve.mistakes, solve.hintsUsed)
+        }
+        return (game.elapsed, game.mistakes, GameState.hintsPerGame - game.hintsLeft)
+    }
+
+    private var solvedPanel: some View {
+        let summary = solvedSummary
+        return VStack(spacing: 10) {
+            Text("SOLVED").labelFont().foregroundStyle(palette.ink2)
+            Text(formatElapsed(summary.elapsed)).font(.digit(44, weight: .bold))
+                .accessibilityLabel("Time \(formatElapsed(summary.elapsed))")
+            HStack(spacing: 28) {
+                summaryStat("MISTAKES", summary.mistakes)
+                summaryStat("HINTS", summary.hints)
+            }
+            Button { confirmRestart = true } label: { Text("Play again").font(.headline).frame(maxWidth: .infinity) }
+                .buttonStyle(.glassProminent).controlSize(.large).tint(palette.accent)
+                .foregroundStyle(palette.onAccent)
+        }
+        .padding(24)
+        .transition(.opacity.combined(with: .scale(scale: 0.96)))
+    }
+
+    private func summaryStat(_ label: String, _ value: Int) -> some View {
+        VStack(spacing: 3) {
+            Text(label).labelFont().foregroundStyle(palette.ink2)
+            Text("\(value)").font(.digit(17, weight: .semibold))
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private var undoShortcut: some View {

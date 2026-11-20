@@ -228,6 +228,29 @@ struct DailyTests {
         #expect(app.records.count == 1)
         #expect(app.lastResult?.puzzle.givens == daily.puzzle.givens) // results still shown for the replay
     }
+
+    @Test func dailySolveIsTheFirstSolve() throws {
+        let clock = TestClock(noon(2026, 10, 18))
+        let app = makeApp(clock: clock)
+        #expect(app.dailySolve(app.today) == nil)
+        let daily = try #require(app.openDaily(app.today))
+        daily.setOnScreen(true)
+        let i = firstEmpty(daily)
+        daily.select(i); daily.place(daily.puzzle.solution[i] % 9 + 1); daily.erase()
+        daily.select(i); daily.hint()
+        clock.advance(200)
+        solveAll(daily)
+        let solve = try #require(app.dailySolve(app.today))
+        #expect(solve.elapsed == 200)
+        #expect(solve.mistakes == 1)
+        #expect(solve.hintsUsed == 1)
+        #expect(app.dailySolve(app.today.adding(days: -1)) == nil)
+
+        daily.restart() // a replay doesn't replace the solve that counts
+        clock.advance(50)
+        solveAll(daily)
+        #expect(app.dailySolve(app.today) == solve)
+    }
 }
 
 @Suite("Stats")

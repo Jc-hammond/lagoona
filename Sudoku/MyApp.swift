@@ -17,6 +17,10 @@ struct LagoonaApp: App {
             app.updateSettings { $0.introSeen = true }
             app.startGame(.easy).debugFill(leaving: 2)
         }
+        if arguments.contains("-debugNearlySolvedDaily") {
+            app.updateSettings { $0.introSeen = true }
+            app.openDaily(app.today)?.debugFill(leaving: 2)
+        }
         #endif
         _app = State(initialValue: app)
         _router = State(initialValue: Router(app: app))

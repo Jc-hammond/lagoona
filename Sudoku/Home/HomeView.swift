@@ -68,17 +68,25 @@ struct HomeView: View {
             }
         } else {
             let puzzle = app.dailyPuzzle(for: app.today)
+            let solve = app.dailySolve(app.today)
             heroBoard(values: puzzle.givens.cells, givens: puzzle.givens) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("TODAY'S DAILY").labelFont().foregroundStyle(palette.accentText)
-                    Text("\(puzzle.difficulty.name) · \(app.today.shortLabel)").font(.headline)
+                    Group {
+                        if let solve {
+                            Text("\(puzzle.difficulty.name) · Solved in \(formatElapsed(solve.elapsed))")
+                        } else {
+                            Text("\(puzzle.difficulty.name) · \(app.today.shortLabel)")
+                        }
+                    }
+                    .font(.headline).lineLimit(1).minimumScaleFactor(0.8)
                 }
                 Spacer(minLength: 12)
                 Button { router.openDaily(app.today, fromTab: .play) } label: {
-                    Label(app.dailyStatus(app.today) == .solved ? "Solved" : "Play", systemImage: "play.fill").font(.headline)
+                    Label(solve == nil ? "Play" : "View", systemImage: solve == nil ? "play.fill" : "checkmark").font(.headline)
                 }
                 .buttonStyle(.glassProminent).controlSize(.large).tint(palette.accent).foregroundStyle(palette.onAccent)
-                .disabled(app.dailyStatus(app.today) == .solved)
+                .accessibilityLabel(solve == nil ? "Play today's daily" : "View today's solved daily")
             }
         }
     }
