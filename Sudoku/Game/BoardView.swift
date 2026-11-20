@@ -211,6 +211,7 @@ struct CellView: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
+        .accessibilityAddTraits(cell.isSelected ? .isSelected : [])
     }
 
     @KeyframesBuilder<Motion>

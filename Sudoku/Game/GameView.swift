@@ -65,6 +65,7 @@ struct GameView: View {
         .background { undoShortcut }
         .onChange(of: game.feedbackSequence) {
             Haptics.play(game.lastFeedback, enabled: app.settings.haptics)
+            Announcements.post(game.lastFeedback, game: game)
             if game.lastFeedback.contains(.solved) {
                 if !reduceMotion { confetti += 1 }
                 Task {
