@@ -1,13 +1,16 @@
 import Foundation
+import os
 
 /// Where things are saved. Keys are file-like names.
-public enum StoreKey: Hashable, Sendable {
+public indirect enum StoreKey: Hashable, Sendable {
     case regularGame
     case dailyGames
     case releasedDailies
     case records
     case settings
     case supply
+    /// A saved file that would not decode, kept aside so the next save can't destroy it.
+    case unreadable(StoreKey)
 
     var fileName: String {
         switch self {
@@ -17,8 +20,19 @@ public enum StoreKey: Hashable, Sendable {
         case .records: "records"
         case .settings: "settings"
         case .supply: "supply"
+        case let .unreadable(key): key.fileName + ".unreadable"
         }
     }
+}
+
+/// What `loadResult` found under a key.
+public enum StoreLoad<Value> {
+    /// Nothing saved.
+    case missing
+    /// Decoded. `version` is the format version the value was saved with.
+    case loaded(Value, version: Int)
+    /// Something is saved but it would not decode. It has been kept under `.unreadable(key)`.
+    case unreadable
 }
 
 /// Saves and loads Codable values. Implementations must be safe to call from the main actor.
@@ -33,12 +47,37 @@ struct Envelope<Value: Codable>: Codable {
     var value: Value
 }
 
+/// Just the version, read before the value so a later release can migrate older formats.
+private struct EnvelopeVersion: Decodable {
+    var version: Int
+}
+
+private let storeLog = Logger(subsystem: "com.connorHammond.Sudoku", category: "store")
+
 extension Store {
     public static var formatVersion: Int { 1 }
 
+    /// Loads `key`, telling "nothing saved" apart from "saved but unreadable". Unreadable data
+    /// is copied to `.unreadable(key)` (the first copy is never overwritten) before returning.
+    public func loadResult<Value: Codable>(_ type: Value.Type, for key: StoreKey) -> StoreLoad<Value> {
+        guard let data = data(for: key) else { return .missing }
+        do {
+            let version = try JSONDecoder().decode(EnvelopeVersion.self, from: data).version
+            // Migration hook: when `formatVersion` changes, convert data saved with an older
+            // `version` here before decoding it. Version 1 is the only format so far.
+            let value = try JSONDecoder().decode(Envelope<Value>.self, from: data).value
+            return .loaded(value, version: version)
+        } catch {
+            storeLog.error("\(key.fileName, privacy: .public) would not decode; keeping it aside: \(error, privacy: .public)")
+            if self.data(for: .unreadable(key)) == nil { setData(data, for: .unreadable(key)) }
+            return .unreadable
+        }
+    }
+
+    /// The saved value, or nil if there is none or it would not decode (see `loadResult`).
     public func load<Value: Codable>(_ type: Value.Type, for key: StoreKey) -> Value? {
-        guard let data = data(for: key) else { return nil }
-        return try? JSONDecoder().decode(Envelope<Value>.self, from: data).value
+        if case let .loaded(value, _) = loadResult(type, for: key) { return value }
+        return nil
     }
 
     public func save<Value: Codable>(_ value: Value, for key: StoreKey) {

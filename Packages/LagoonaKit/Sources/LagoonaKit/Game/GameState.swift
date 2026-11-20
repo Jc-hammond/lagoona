@@ -70,3 +70,33 @@ public func formatElapsed(_ seconds: TimeInterval) -> String {
         ? String(format: "%d:%02d:%02d", h, m, s)
         : String(format: "%d:%02d", m, s)
 }
+
+extension GameState {
+    /// The puzzle is the one thing a game can't be restored without; everything else
+    /// falls back to how a fresh game of that puzzle starts.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let puzzle = try c.decode(Puzzle.self, forKey: .puzzle)
+        var s = GameState(puzzle: puzzle, kind: try c.decode(.kind, default: .regular), id: try c.decode(.id, default: UUID()))
+        s.values = try c.decode(.values, default: s.values)
+        s.notes = try c.decode(.notes, default: s.notes)
+        s.selected = try c.decode(.selected, default: s.selected)
+        s.notesMode = try c.decode(.notesMode, default: s.notesMode)
+        s.mistakes = try c.decode(.mistakes, default: s.mistakes)
+        s.hintsLeft = try c.decode(.hintsLeft, default: s.hintsLeft)
+        s.usedHint = try c.decode(.usedHint, default: s.usedHint)
+        s.secondChanceUsed = try c.decode(.secondChanceUsed, default: s.secondChanceUsed)
+        s.elapsed = try c.decode(.elapsed, default: s.elapsed)
+        s.status = try c.decode(.status, default: s.status)
+        s.history = try c.decode(.history, default: s.history)
+        s.chosenSolution = try c.decodeIfPresent(Board.self, forKey: .chosenSolution)
+        let shapesOK = s.values.count == 81 && s.notes.count == 81 && (0..<81).contains(s.selected)
+        let historyOK = s.history.allSatisfy { snap in
+            snap.values.count == 81 && snap.notes.count == 81 && (0..<81).contains(snap.cell)
+        }
+        guard shapesOK, historyOK else {
+            throw DecodingError.dataCorrupted(.init(codingPath: c.codingPath, debugDescription: "board arrays must hold 81 cells"))
+        }
+        self = s
+    }
+}

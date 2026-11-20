@@ -56,3 +56,19 @@ public struct Stats: Equatable, Sendable {
         return stats
     }
 }
+
+extension GameRecord {
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            id: try c.decode(.id, default: UUID()),
+            difficulty: try c.decode(.difficulty, default: .easy),
+            daily: try c.decodeIfPresent(DayKey.self, forKey: .daily),
+            outcome: try c.decode(.outcome, default: .abandoned),
+            elapsed: try c.decode(.elapsed, default: 0),
+            mistakes: try c.decode(.mistakes, default: 0),
+            hintsUsed: try c.decode(.hintsUsed, default: 0),
+            finishedAt: try c.decode(.finishedAt, default: .distantPast)
+        )
+    }
+}

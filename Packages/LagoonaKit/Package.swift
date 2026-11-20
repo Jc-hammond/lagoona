@@ -9,6 +9,6 @@ let package = Package(
     ],
     targets: [
         .target(name: "LagoonaKit"),
-        .testTarget(name: "LagoonaKitTests", dependencies: ["LagoonaKit"]),
+        .testTarget(name: "LagoonaKitTests", dependencies: ["LagoonaKit"], resources: [.copy("Fixtures")]),
     ]
 )

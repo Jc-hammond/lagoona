@@ -26,3 +26,18 @@ public struct GameOptions: Codable, Equatable, Sendable {
 
     public var isMistakeLimitActive: Bool { instantMistakes && mistakeLimit }
 }
+
+extension GameOptions {
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = GameOptions()
+        self.init(
+            highlightMatching: try c.decode(.highlightMatching, default: d.highlightMatching),
+            highlightPeers: try c.decode(.highlightPeers, default: d.highlightPeers),
+            autoRemoveNotes: try c.decode(.autoRemoveNotes, default: d.autoRemoveNotes),
+            instantMistakes: try c.decode(.instantMistakes, default: d.instantMistakes),
+            mistakeLimit: try c.decode(.mistakeLimit, default: d.mistakeLimit),
+            showTimer: try c.decode(.showTimer, default: d.showTimer)
+        )
+    }
+}
