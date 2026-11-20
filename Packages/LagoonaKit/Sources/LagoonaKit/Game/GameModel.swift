@@ -349,6 +349,8 @@ public final class GameModel {
 
     private func finish(_ status: GameState.Status) {
         state.status = status
+        // A won game can't be undone, so its history is dead weight in every save.
+        if status == .won { state.history = [] }
         syncTimer()
         onFinish?(state)
     }

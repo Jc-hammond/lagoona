@@ -4,7 +4,12 @@ import os
 /// Where things are saved. Keys are file-like names.
 public indirect enum StoreKey: Hashable, Sendable {
     case regularGame
+    /// 1.0 only: every daily game in one dictionary. Read once to migrate, then removed.
     case dailyGames
+    /// One daily game, by day key (`yyyy-MM-dd`).
+    case dailyGame(String)
+    /// Day keys of dailies that are started but not solved, so launch needn't read every game.
+    case startedDailies
     case releasedDailies
     case records
     case settings
@@ -16,6 +21,8 @@ public indirect enum StoreKey: Hashable, Sendable {
         switch self {
         case .regularGame: "game-regular"
         case .dailyGames: "games-daily"
+        case let .dailyGame(day): "game-daily-" + day
+        case .startedDailies: "dailies-started"
         case .releasedDailies: "dailies"
         case .records: "records"
         case .settings: "settings"
