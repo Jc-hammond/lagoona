@@ -1,5 +1,21 @@
 import Foundation
 import Observation
+import os
+
+/// A placement that fit a second valid solution. Generated puzzles are checked for exactly
+/// one, so each of these is a bug report kept on the device for diagnosis.
+struct AlternateSolutionReport: Codable, Equatable, Sendable {
+    var givens: String
+    var cell: Int
+    var digit: Int
+    var difficulty: Difficulty
+    var daily: String?
+    var at: Date
+
+    static let limit = 20
+}
+
+private let puzzleLog = Logger(subsystem: "com.connorHammond.Sudoku", category: "puzzle")
 
 /// Summary shown on the results screen.
 public struct GameResult: Equatable, Sendable {
@@ -221,7 +237,22 @@ public final class AppModel {
         game.onChange = { [weak self] state in self?.gameChanged(state) }
         game.onFinish = { [weak self] state in self?.gameFinished(state) }
         game.onWillRestart = { [weak self] state in self?.recordLeaving(state, restarting: true) }
+        game.onAlternateSolution = { [weak self, weak game] cell, digit in
+            guard let self, let game else { return }
+            recordAlternateSolution(game.state, cell: cell, digit: digit)
+        }
         return game
+    }
+
+    private func recordAlternateSolution(_ state: GameState, cell: Int, digit: Int) {
+        let givens = state.puzzle.givens.string
+        puzzleLog.fault("Second solution: \(digit) at cell \(cell) in \(givens, privacy: .public)")
+        var reports = store.load([AlternateSolutionReport].self, for: .alternateSolutions) ?? []
+        reports.append(AlternateSolutionReport(
+            givens: givens, cell: cell, digit: digit, difficulty: state.puzzle.difficulty,
+            daily: dailyDay(state)?.key, at: clock.now
+        ))
+        store.save(Array(reports.suffix(AlternateSolutionReport.limit)), for: .alternateSolutions)
     }
 
     private func gameChanged(_ state: GameState) {

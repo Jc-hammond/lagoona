@@ -33,6 +33,9 @@ public final class GameModel {
     @ObservationIgnored public var onFinish: ((GameState) -> Void)?
     /// Called with the old state just before a restart wipes it.
     @ObservationIgnored public var onWillRestart: ((GameState) -> Void)?
+    /// Called with (cell, digit) when a placement switched the game to a second valid
+    /// solution. Generated puzzles are proven unique, so this is a bug worth recording.
+    @ObservationIgnored public var onAlternateSolution: ((Int, Int) -> Void)?
 
     @ObservationIgnored private let clock: GameClock
     private var runningSince: Date?
@@ -77,7 +80,10 @@ public final class GameModel {
         var board = Board()
         for j in 0..<81 where j != i && (isGiven(j) || isCorrect(j)) { board[j] = state.values[j] }
         board[i] = digit
-        if let other = PuzzleEngine.solve(board) { state.chosenSolution = other }
+        if let other = PuzzleEngine.solve(board) {
+            state.chosenSolution = other
+            onAlternateSolution?(i, digit)
+        }
     }
     private func isWrong(_ i: Int) -> Bool { state.values[i] != 0 && !isCorrect(i) }
 

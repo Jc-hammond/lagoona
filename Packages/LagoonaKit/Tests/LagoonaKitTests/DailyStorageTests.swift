@@ -84,7 +84,7 @@ struct DailyStorageTests {
         let app = makeApp(store: store, delay: .seconds(60))
         let game = try #require(app.openDaily(today18))
         game.select(firstEmpty(game)); game.toggleNote(3)
-        try #require(app.openDaily(today18.adding(days: -1)))
+        _ = try #require(app.openDaily(today18.adding(days: -1)))
         let again = try #require(app.openDaily(today18))
         #expect(again.state == game.state)
     }
@@ -139,5 +139,55 @@ struct DailyStorageTests {
         let app = makeApp(store: store)
         #expect(app.dailyStatus(today18) == .today)
         #expect(store.data(for: .unreadable(.dailyGames)) == junk)
+    }
+}
+
+@MainActor
+@Suite("App: second-solution reports")
+struct AlternateSolutionReportTests {
+    func appPlaying(_ puzzle: Puzzle, store: MemoryStore) throws -> (AppModel, GameModel) {
+        store.save([today18.key: puzzle], for: .releasedDailies)
+        let app = makeApp(store: store)
+        return (app, try #require(app.openDaily(today18)))
+    }
+
+    @Test func secondSolutionIsRecorded() throws {
+        let store = MemoryStore()
+        let (puzzle, alternate, cells) = twoSolutionPuzzle()
+        let (app, game) = try appPlaying(puzzle, store: store)
+        game.select(cells[0]); game.place(alternate[cells[0]])
+        let reports = try #require(store.load([AlternateSolutionReport].self, for: .alternateSolutions))
+        #expect(reports == [AlternateSolutionReport(
+            givens: puzzle.givens.string, cell: cells[0], digit: alternate[cells[0]],
+            difficulty: .easy, daily: today18.key, at: noon(2026, 10, 18)
+        )])
+        for i in cells.dropFirst() { game.select(i); game.place(alternate[i]) }
+        #expect(game.status == .won)
+        #expect(store.load([AlternateSolutionReport].self, for: .alternateSolutions)?.count == 1)
+        withExtendedLifetime(app) {}
+    }
+
+    @Test func uniquePuzzleRecordsNothing() throws {
+        let store = MemoryStore()
+        let (app, game) = try appPlaying(samplePuzzleMedium, store: store)
+        let i = firstEmpty(game)
+        game.select(i); game.place(wrongDigit(at: i))
+        #expect(game.mistakes == 1)
+        game.erase()
+        solveAll(game)
+        #expect(store.data(for: .alternateSolutions) == nil)
+        withExtendedLifetime(app) {}
+    }
+
+    @Test func listIsCapped() throws {
+        let store = MemoryStore()
+        let (puzzle, alternate, cells) = twoSolutionPuzzle()
+        let (app, game) = try appPlaying(puzzle, store: store)
+        for _ in 0..<25 {
+            game.select(cells[0]); game.place(alternate[cells[0]]); game.undo()
+            game.place(puzzle.solution[cells[0]]); game.undo()
+        }
+        #expect(store.load([AlternateSolutionReport].self, for: .alternateSolutions)?.count == 20)
+        withExtendedLifetime(app) {}
     }
 }

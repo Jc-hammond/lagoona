@@ -14,6 +14,8 @@ public indirect enum StoreKey: Hashable, Sendable {
     case records
     case settings
     case supply
+    /// Diagnostics: recent placements that fit a second solution. Never leaves the device.
+    case alternateSolutions
     /// A saved file that would not decode, kept aside so the next save can't destroy it.
     case unreadable(StoreKey)
 
@@ -27,6 +29,7 @@ public indirect enum StoreKey: Hashable, Sendable {
         case .records: "records"
         case .settings: "settings"
         case .supply: "supply"
+        case .alternateSolutions: "alternate-solutions"
         case let .unreadable(key): key.fileName + ".unreadable"
         }
     }
