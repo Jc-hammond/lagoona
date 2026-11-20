@@ -31,7 +31,7 @@ struct ResultsView: View {
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text(kicker).labelFont().foregroundStyle(palette.accentText)
-                (Text("Solved") + Text(".").foregroundStyle(palette.accent))
+                Text("Solved\(Text(".").foregroundStyle(palette.accent))")
                     .displayFont(56)
                     .accessibilityAddTraits(.isHeader)
             }
@@ -89,7 +89,7 @@ struct ResultsView: View {
     private var shareText: String {
         var line = "Lagoona · \(result.puzzle.difficulty.name)"
         if let day = result.daily { line = "Lagoona daily · \(day.shortLabel) · \(result.puzzle.difficulty.name)" }
-        return "\(line)\nSolved in \(formatElapsed(result.elapsed)) · \(result.mistakes) mistakes · \(result.hintsUsed) hints"
+        return "\(line)\nSolved in \(formatElapsed(result.elapsed)) · \(counted(result.mistakes, "mistake")) · \(counted(result.hintsUsed, "hint"))"
     }
 
     private func tile(_ label: String, _ value: String, detail: String?, detailColor: Color? = nil) -> some View {

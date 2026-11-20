@@ -31,7 +31,7 @@ struct HomeView: View {
         HStack(alignment: .bottom) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(app.today.longLabel).font(.subheadline.weight(.bold)).foregroundStyle(palette.ink2)
-                (Text("Lagoona") + Text(".").foregroundStyle(palette.accent))
+                Text("Lagoona\(Text(".").foregroundStyle(palette.accent))")
                     .displayFont(36)
                     .accessibilityAddTraits(.isHeader)
             }

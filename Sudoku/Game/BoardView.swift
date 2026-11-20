@@ -2,7 +2,8 @@ import LagoonaKit
 import SwiftUI
 
 /// Board corner rounding: the outer frame and, concentric inside it, the four corner cells.
-enum BoardShape {
+/// Pure geometry, so it can be used from animation closures off the main actor.
+nonisolated enum BoardShape {
     static let outerRadius: CGFloat = 18
     static let inset: CGFloat = 2
     static var innerRadius: CGFloat { outerRadius - inset }
@@ -168,6 +169,9 @@ struct CellView: View {
     }
 
     var body: some View {
+        // Animation closures are Sendable, so they take colours, not the palette.
+        let shape = BoardShape.cellShape(cell.index)
+        let surface = palette.surface, accent = palette.accent
         // The cell's size comes only from the board: a square that fills its slot.
         // Digits and notes are overlays, so they can never stretch a row.
         Color.clear
@@ -175,8 +179,8 @@ struct CellView: View {
                 background
                     .keyframeAnimator(initialValue: Motion(), trigger: effect?.token) { content, m in
                         content
-                            .overlay(BoardShape.cellShape(cell.index).fill(palette.surface.opacity(m.cover)))
-                            .overlay(BoardShape.cellShape(cell.index).fill(palette.accent.opacity(m.flash)))
+                            .overlay(shape.fill(surface.opacity(m.cover)))
+                            .overlay(shape.fill(accent.opacity(m.flash)))
                     } keyframes: { _ in
                         keyframes(for: effect)
                     }
@@ -202,7 +206,7 @@ struct CellView: View {
         .clipShape(BoardShape.cellShape(cell.index))
         .keyframeAnimator(initialValue: Motion(), trigger: effect?.token) { content, m in
             content
-                .overlay(RoundedRectangle(cornerRadius: 3).stroke(palette.accent.opacity(m.ring), lineWidth: 6).padding(-4))
+                .overlay(RoundedRectangle(cornerRadius: 3).stroke(accent.opacity(m.ring), lineWidth: 6).padding(-4))
                 .scaleEffect(m.scale)
                 .offset(x: m.x, y: m.y)
                 .zIndex(m.scale > 1 ? 1 : 0)

@@ -6,7 +6,7 @@ struct StatsView: View {
     let app: AppModel
 
     @Environment(\.palette) private var palette
-    @State private var level: Difficulty? = .medium
+    @State private var level: Difficulty?
 
     private var levels: [Difficulty?] {
         [nil, .easy, .medium, .hard, .expert] + (app.hasPlayedMaster ? [.master] : [])
@@ -98,7 +98,7 @@ struct StatsView: View {
                 .chartXAxis(.hidden)
                 .chartYAxis { AxisMarks(position: .leading) }
                 .frame(height: 130)
-                .accessibilityLabel("Last \(times.count) solve times")
+                .accessibilityLabel("Last \(counted(times.count, "solve time"))")
                 HStack(spacing: 14) {
                     HStack(spacing: 6) { RoundedRectangle(cornerRadius: 3).fill(palette.accent).frame(width: 10, height: 10); Text("Best") }
                     HStack(spacing: 6) { Rectangle().fill(palette.ink2).frame(width: 14, height: 2); Text("Average") }

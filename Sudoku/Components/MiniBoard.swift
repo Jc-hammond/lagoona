@@ -42,6 +42,7 @@ struct MiniBoard: View {
         let v = values[i]
         let given = givens[i] != 0
         let steps = Double(i / 9 + i % 9)
+        let accent = palette.accent // the animation closure is Sendable
         return Text(v == 0 ? " " : "\(v)")
             .font(.digit(digitSize, weight: given ? .semibold : .medium))
             .foregroundStyle(given ? palette.ink : palette.user)
@@ -50,7 +51,7 @@ struct MiniBoard: View {
             .background(palette.surface, in: BoardShape.cellShape(i))
             .clipShape(BoardShape.cellShape(i))
             .keyframeAnimator(initialValue: 0.0, trigger: waveTrigger) { content, flash in
-                content.overlay(BoardShape.cellShape(i).fill(palette.accent.opacity(flash)))
+                content.overlay(BoardShape.cellShape(i).fill(accent.opacity(flash)))
             } keyframes: { _ in
                 KeyframeTrack {
                     LinearKeyframe(0, duration: reduceMotion || waveTrigger == nil ? 0.001 : max(0.001, steps * 0.04))

@@ -31,12 +31,23 @@ struct SettingsView: View {
                 ))
                 Button("How to play") { showHowTo = true }
             }
+            Section("About") {
+                LabeledContent("Version", value: version)
+            }
         }
         .tint(palette.accent)
         .scrollContentBackground(.hidden)
         .background(palette.ground.ignoresSafeArea())
         .navigationTitle("Settings")
         .sheet(isPresented: $showHowTo) { IntroView(isReplay: true) { showHowTo = false } }
+    }
+
+    /// "1.0 (4)", from the bundle.
+    private var version: String {
+        let info = Bundle.main.infoDictionary
+        let short = info?["CFBundleShortVersionString"] as? String ?? "?"
+        let build = info?["CFBundleVersion"] as? String ?? "?"
+        return "\(short) (\(build))"
     }
 
     private func themeCard(_ theme: ThemeID) -> some View {

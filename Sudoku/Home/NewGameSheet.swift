@@ -15,7 +15,7 @@ struct NewGameSheet: View {
         .medium: "Daily habit · a few hidden singles",
         .hard: "Pairs, triples, pointing",
         .expert: "X-Wings, Swordfish, XY-Wings",
-        .master: "Fewest clues. No mercy.",
+        .master: "Past Expert · chains and beyond",
     ]
 
     var body: some View {
