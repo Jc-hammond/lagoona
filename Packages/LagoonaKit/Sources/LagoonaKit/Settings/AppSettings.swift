@@ -19,6 +19,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var appearance = Appearance.system
     public var haptics = true
     public var introSeen = false
+    /// The day the app was first opened on this device. Not a preference: it's where the
+    /// "unplayed dailies" count starts, so earlier days are never shown as owed.
+    public var installDay: DayKey?
 
     public init() {}
 
@@ -35,5 +38,6 @@ extension AppSettings {
         appearance = try c.decode(.appearance, default: appearance)
         haptics = try c.decode(.haptics, default: haptics)
         introSeen = try c.decode(.introSeen, default: introSeen)
+        installDay = try c.decodeIfPresent(DayKey.self, forKey: .installDay)
     }
 }

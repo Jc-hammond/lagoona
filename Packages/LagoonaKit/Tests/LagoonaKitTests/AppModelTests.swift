@@ -179,7 +179,11 @@ struct DailyTests {
     }
 
     @Test func availabilityAndStatuses() throws {
-        let app = makeApp()
+        // An install from before the install day was recorded: every day since the first counts.
+        let store = MemoryStore()
+        store.save(AppSettings(), for: .settings)
+        let app = makeApp(store: store)
+        #expect(app.settings.installDay == DailyChallenges.firstDay)
         let today = DayKey(year: 2026, month: 10, day: 18)
         #expect(app.today == today)
         #expect(app.openDaily(DayKey(year: 2026, month: 9, day: 30)) == nil)
@@ -197,6 +201,41 @@ struct DailyTests {
         #expect(app.dailyStatus(past) == .solved)
         #expect(app.unplayedDailies(inMonthOf: today) == 17)
         #expect(app.stats(for: nil).dailiesSolved == 1)
+    }
+
+    @Test func unplayedCountStartsAtInstallDay() throws {
+        let store = MemoryStore()
+        let clock = TestClock(noon(2026, 10, 18))
+        var app = makeApp(store: store, clock: clock)
+        let oct18 = DayKey(year: 2026, month: 10, day: 18)
+        #expect(app.settings.installDay == oct18)
+        #expect(app.unplayedDailies(inMonthOf: oct18) == 1) // only today, not the 17 days before
+
+        // Earlier dailies are still there to play; solving one changes nothing owed.
+        let past = DayKey(year: 2026, month: 10, day: 2)
+        #expect(app.dailyStatus(past) == .notPlayed)
+        solveAll(try #require(app.openDaily(past)))
+        #expect(app.dailyStatus(past) == .solved)
+        #expect(app.unplayedDailies(inMonthOf: oct18) == 1)
+
+        // Two days on, after a relaunch: the install day is remembered, missed days add up.
+        app.setAppActive(false)
+        clock.advance(2 * 24 * 3600)
+        app = makeApp(store: store, clock: clock)
+        #expect(app.settings.installDay == oct18)
+        #expect(app.unplayedDailies(inMonthOf: app.today) == 3)
+        solveAll(try #require(app.openDaily(oct18.adding(days: 1))))
+        #expect(app.unplayedDailies(inMonthOf: app.today) == 2)
+
+        // A later month counts from its first day.
+        clock.advance(14 * 24 * 3600) // 3 November
+        app.refreshDay()
+        #expect(app.unplayedDailies(inMonthOf: app.today) == 3)
+    }
+
+    @Test func installBeforeTheFirstDailyCountsFromTheFirstDaily() {
+        let app = makeApp(clock: TestClock(noon(2026, 9, 20)))
+        #expect(app.firstCountedDaily == DailyChallenges.firstDay)
     }
 
     @Test func dailySavesSeparatelyAndRestartsFreely() throws {
@@ -235,7 +274,7 @@ struct DailyTests {
         let app = makeApp(clock: clock)
         let oct18 = DayKey(year: 2026, month: 10, day: 18)
         #expect(app.dailyStatus(oct18) == .today)
-        #expect(app.unplayedDailies(inMonthOf: oct18) == 18)
+        #expect(app.unplayedDailies(inMonthOf: oct18) == 1)
 
         let sameDay = Flag()
         withObservationTracking { _ = app.today } onChange: { sameDay.fired = true }
@@ -251,7 +290,7 @@ struct DailyTests {
         #expect(app.today == oct18.adding(days: 1))
         #expect(app.dailyStatus(oct18) == .notPlayed)
         #expect(app.dailyStatus(oct18.adding(days: 1)) == .today)
-        #expect(app.unplayedDailies(inMonthOf: app.today) == 19)
+        #expect(app.unplayedDailies(inMonthOf: app.today) == 2)
 
         let timeChange = Flag()
         withObservationTracking { _ = app.today } onChange: { timeChange.fired = true }

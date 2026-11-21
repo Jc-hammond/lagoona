@@ -78,7 +78,8 @@ public final class AppModel {
         self.saveDelay = saveDelay
         observedDay = DayKey(clock.now, calendar: calendar)
         supply = PuzzleSupply(store: store, seed: seed)
-        settings = store.load(AppSettings.self, for: .settings) ?? AppSettings()
+        let savedSettings = store.load(AppSettings.self, for: .settings)
+        settings = savedSettings ?? AppSettings()
         records = store.load([GameRecord].self, for: .records) ?? []
         startedDailies = Set(store.load([String].self, for: .startedDailies) ?? [])
         releasedDailies = store.load([String: Puzzle].self, for: .releasedDailies) ?? [:]
@@ -86,6 +87,13 @@ public final class AppModel {
             regularGame = makeModel(saved)
         }
         migrateDailyGames()
+        if settings.installDay == nil {
+            // An install that predates this (it has saved data but no day) keeps counting
+            // from the first daily, as it always has.
+            let isNew = savedSettings == nil && records.isEmpty && startedDailies.isEmpty
+            settings.installDay = isNew ? observedDay : DailyChallenges.firstDay
+            store.save(settings, for: .settings)
+        }
     }
 
     /// 1.0 kept every daily, undo history and all, in one file rewritten on every move.
@@ -203,12 +211,18 @@ public final class AppModel {
         records.first { $0.daily == day && $0.outcome == .solved }
     }
 
-    /// Past days in `month` (today included) that haven't been touched.
+    /// The first day that counts as "unplayed": the install day, never before the first daily.
+    /// Earlier dailies stay playable; they just aren't counted as owed.
+    public var firstCountedDaily: DayKey {
+        max(DailyChallenges.firstDay, settings.installDay ?? DailyChallenges.firstDay)
+    }
+
+    /// Days in `month` from the install day to today that haven't been touched.
     public func unplayedDailies(inMonthOf month: DayKey) -> Int {
         let first = month.firstOfMonth
         return (0..<first.daysInMonth)
             .map { first.adding(days: $0) }
-            .filter { [.notPlayed, .today].contains(dailyStatus($0)) }
+            .filter { $0 >= firstCountedDaily && [.notPlayed, .today].contains(dailyStatus($0)) }
             .count
     }
 

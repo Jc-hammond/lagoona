@@ -114,6 +114,7 @@ struct FrozenFixtureTests {
         let expected = try #require(store.load(GameState.self, for: .regularGame))
         let app = makeApp(store: store)
         #expect(app.settings.theme == .grape)
+        #expect(app.settings.installDay == DailyChallenges.firstDay) // a 1.0 install keeps its count
         #expect(app.records.count == 2)
         let game = try #require(app.regularGame)
         #expect(game.state == expected)
@@ -174,7 +175,9 @@ struct ForwardCompatibilityTests {
         store.setData(editing(fixture(.regularGame)) { $0["values"] = [1, 2, 3] }, for: .regularGame)
 
         let app = makeApp(store: store)
-        #expect(app.settings == AppSettings())
+        var fresh = AppSettings()
+        fresh.installDay = app.today
+        #expect(app.settings == fresh)
         #expect(app.records.isEmpty)
         #expect(app.regularGame == nil)
         #expect(store.data(for: .unreadable(.settings)) == garbage)
