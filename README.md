@@ -1,5 +1,3 @@
-[![CI](https://github.com/Jc-hammond/lagoona/actions/workflows/ci.yml/badge.svg)](https://github.com/Jc-hammond/lagoona/actions/workflows/ci.yml)
-
 # Lagoona
 
 Lagoona is a calm, native Sudoku game for iPhone and iPad, built in SwiftUI with Liquid Glass. It has five difficulty levels (Easy, Medium, Hard, Expert and Master). Puzzles are generated on the device from a seeded generator, which keeps only puzzles with exactly one solution, and a human-technique grader decides their difficulty. Each calendar day has a daily challenge that is the same for every player and works offline. A month calendar lets you play any past daily. You also get notes, unlimited undo, three hints per game, an optional three-mistake limit with one second chance, and a Stats tab with best and average times, win rate, flawless solves and a chart of your last ten times. There are five themes (Lagoon, Ink, Paper, Grape and Night). The app has no accounts, ads or network code. Everything is saved locally on the device.
@@ -91,7 +89,7 @@ xcodebuild test \
   CODE_SIGNING_ALLOWED=NO
 ```
 
-The UI smoke tests (`SudokuUITests`) run from Xcode with the **Sudoku** scheme (⌘U). CI builds the app and runs the unit tests but not the UI tests (see `.github/workflows/ci.yml`).
+The UI smoke tests (`SudokuUITests`) run from Xcode with the **Sudoku** scheme (⌘U).
 
 ## License
 
