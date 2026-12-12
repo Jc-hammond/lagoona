@@ -24,10 +24,15 @@ struct HomeView: View {
                     masthead(width: width, top: top, compact: compact, framed: framed)
                     VStack(alignment: .leading, spacing: 0) {
                         if let regular {
-                            resumeCard(regular)
-                            if dailyAvailable { dailyRow.padding(.top, 12) }
+                            resumeRow(regular)
+                            Divider()
+                            if dailyAvailable {
+                                dailyRow
+                                Divider()
+                            }
                         } else if dailyAvailable {
-                            dailyCard
+                            featuredDaily
+                            Divider()
                         }
                         Text("New game")
                             .displayFont(25, weight: .bold)
@@ -92,15 +97,15 @@ struct HomeView: View {
                         }
                     }
                     .clipShape(.rect(cornerRadius: framed ? 32 : 0))
-                    .mask(LinearGradient(stops: [.init(color: .black, location: 0.87),
-                                                 .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+                    .mask(LinearGradient(stops: [.init(color: .black, location: 0.83),
+                                                 .init(color: .clear, location: 0.95)], startPoint: .top, endPoint: .bottom))
                     .offset(y: -top)
                     .allowsHitTesting(false)
             }
         }
     }
 
-    private var dailyCard: some View {
+    private var featuredDaily: some View {
         let today = app.today
         let difficulty = DailyChallenges.difficulty(for: today).name
         let started = app.dailyStatus(today) == .started
@@ -117,9 +122,7 @@ struct HomeView: View {
         }
 
         return Button { router.openDaily(today, fromTab: .play) } label: {
-            PuzzleCard(title: "Daily puzzle", subtitle: subtitle, solved: solve != nil) {
-                DailyMark()
-            }
+            HomePuzzleRow(title: "Daily puzzle", subtitle: subtitle, solved: solve != nil) {}
         }
         .buttonStyle(.plain)
         .accessibilityLabel(solve != nil ? "View today's solved daily" : started ? "Continue today's daily" : "Play today's daily")
@@ -127,11 +130,11 @@ struct HomeView: View {
         .matchedTransitionSource(id: "homeBoard", in: zoom)
     }
 
-    private func resumeCard(_ game: GameModel) -> some View {
+    private func resumeRow(_ game: GameModel) -> some View {
         let difficulty = game.difficulty.name
         let detail = app.settings.options.showsTimer ? "\(difficulty) · \(formatElapsed(game.elapsed))" : difficulty
         return Button { router.continueGame() } label: {
-            PuzzleCard(title: "Continue", subtitle: detail, progress: game.progress) {
+            HomePuzzleRow(title: "Continue", subtitle: detail, progress: game.progress) {
                 MiniBoard(values: (0..<81).map { game.cell($0).value }, givens: game.puzzle.givens, digitSize: 7)
                     .frame(width: 92, height: 92)
             }
@@ -153,8 +156,8 @@ struct HomeView: View {
                 Image(systemName: "chevron.right")
             }
             .font(.headline)
-            .padding(16)
-            .background(palette.surface, in: .rect(cornerRadius: 20))
+            .padding(.vertical, 16)
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
     }
