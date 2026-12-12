@@ -20,19 +20,22 @@ private let puzzleLog = Logger(subsystem: "com.connorHammond.Sudoku", category: 
 /// Summary shown on the results screen.
 public struct GameResult: Equatable, Sendable {
     public let puzzle: Puzzle
-    public let daily: DayKey?
-    public let elapsed: TimeInterval
-    public let mistakes: Int
-    public let hintsUsed: Int
-    /// Best hint-free time before this game, if any.
+    public let record: GameRecord
     public let previousBest: TimeInterval?
+    public let isReplay: Bool
 
+    public var daily: DayKey? { record.daily }
+    public var elapsed: TimeInterval { record.elapsed }
+    public var mistakes: Int { record.mistakes }
+    public var hintsUsed: Int { record.hintsUsed }
+    public var isFlawless: Bool { record.isFlawless }
     public var isNewBest: Bool {
-        hintsUsed == 0 && (previousBest.map { elapsed < $0 } ?? true)
+        !isReplay && record.eligibleForBest && (previousBest.map { elapsed < $0 } ?? true)
     }
-
-    /// Negative when faster than the previous best.
-    public var deltaVsBest: TimeInterval? { previousBest.map { elapsed - $0 } }
+    public var deltaVsBest: TimeInterval? {
+        guard !isReplay, record.eligibleForBest else { return nil }
+        return previousBest.map { elapsed - $0 }
+    }
 }
 
 /// The whole app's state: the game in progress, dailies, records and settings.
@@ -49,21 +52,18 @@ public final class AppModel {
     /// Set when a game is solved, for the results screen.
     public private(set) var lastResult: GameResult?
 
-    /// Dailies started but not solved; each game itself is saved under its own key.
-    private var startedDailies: Set<String>
+    private let archive: DailyLibrary
+    private let saves: SaveCoordinator
+    private var settingsUnsaved = false
+    public var needsSaveRetry: Bool { saves.needsRetry || archive.needsRetry || settingsUnsaved }
+
     /// The day as of the last `refreshDay()`. Views showing `today` depend on it, so they
     /// re-render when the day rolls over instead of showing yesterday's daily.
     private var observedDay: DayKey
-    /// Not observed: filled lazily, sometimes while a view reads it.
-    @ObservationIgnored private var releasedDailies: [String: Puzzle]
-
     @ObservationIgnored private let store: Store
     @ObservationIgnored private let clock: GameClock
     @ObservationIgnored private let calendar: Calendar
-    @ObservationIgnored private let saveDelay: Duration
     @ObservationIgnored private let supply: PuzzleSupply
-    @ObservationIgnored private var pendingSaves: [StoreKey: Task<Void, Never>] = [:]
-    @ObservationIgnored private var pendingWrites: [StoreKey: () -> Void] = [:]
 
     public init(
         store: Store,
@@ -75,46 +75,24 @@ public final class AppModel {
         self.store = store
         self.clock = clock
         self.calendar = calendar
-        self.saveDelay = saveDelay
+        let saves = SaveCoordinator(store: store, delay: saveDelay)
+        self.saves = saves
+        archive = DailyLibrary(store: store, saves: saves)
         observedDay = DayKey(clock.now, calendar: calendar)
         supply = PuzzleSupply(store: store, seed: seed)
         let savedSettings = store.load(AppSettings.self, for: .settings)
         settings = savedSettings ?? AppSettings()
-        records = store.load([GameRecord].self, for: .records) ?? []
-        startedDailies = Set(store.load([String].self, for: .startedDailies) ?? [])
-        releasedDailies = store.load([String: Puzzle].self, for: .releasedDailies) ?? [:]
-        if let saved = store.load(GameState.self, for: .regularGame) {
+        records = saves.records
+        if let saved = saves.game(for: .regularGame) {
             regularGame = makeModel(saved)
         }
-        migrateDailyGames()
         if settings.installDay == nil {
             // An install that predates this (it has saved data but no day) keeps counting
             // from the first daily, as it always has.
-            let isNew = savedSettings == nil && records.isEmpty && startedDailies.isEmpty
+            let isNew = savedSettings == nil && records.isEmpty && archive.started.isEmpty
             settings.installDay = isNew ? observedDay : DailyChallenges.firstDay
-            store.save(settings, for: .settings)
+            settingsUnsaved = !store.save(settings, for: .settings)
         }
-    }
-
-    /// 1.0 kept every daily, undo history and all, in one file rewritten on every move.
-    /// Moves each into its own file. Safe to repeat if interrupted: the old file goes last.
-    private func migrateDailyGames() {
-        guard store.data(for: .dailyGames) != nil else { return }
-        // If it won't decode, `load` has already kept a copy aside.
-        if let old = store.load([String: GameState].self, for: .dailyGames) {
-            for (key, var state) in old {
-                if state.status == .won { state.history = [] }
-                store.save(state, for: .dailyGame(key))
-                if Self.isStarted(state) { startedDailies.insert(key) }
-            }
-            store.save(startedDailies.sorted(), for: .startedDailies)
-        }
-        store.remove(.dailyGames)
-    }
-
-    /// What the calendar shows as "started": touched, and not yet solved.
-    private static func isStarted(_ state: GameState) -> Bool {
-        state.status != .won && (!state.history.isEmpty || state.mistakes > 0)
     }
 
     // MARK: - Regular games
@@ -144,7 +122,7 @@ public final class AppModel {
         if let old = regularGame { recordLeaving(old.state) }
         let game = makeModel(GameState(puzzle: puzzle))
         regularGame = game
-        scheduleSave(.regularGame) { [store] in store.save(game.state, for: .regularGame) }
+        saves.schedule(game.state)
         Task { await supply.refill() }
         return game
     }
@@ -170,11 +148,18 @@ public final class AppModel {
 
     /// The daily puzzle for `day`; saved permanently the first time it's asked for.
     public func dailyPuzzle(for day: DayKey) -> Puzzle {
-        if let stored = releasedDailies[day.key] { return stored }
-        let puzzle = DailyChallenges.generate(for: day)
-        releasedDailies[day.key] = puzzle
-        store.save(releasedDailies, for: .releasedDailies)
-        return puzzle
+        archive.puzzle(day)
+    }
+
+    public func prepareDaily(for day: DayKey) async {
+        guard isDailyAvailable(day) else { return }
+        await archive.prepare(day)
+    }
+
+    public func cachedDailyPuzzle(for day: DayKey) -> Puzzle? { archive.cached(day) }
+
+    public func dailyPreviewValues(for day: DayKey) -> [Int]? {
+        archive.preview(day, solved: isDailySolved(day))
     }
 
     public func isDailyAvailable(_ day: DayKey) -> Bool {
@@ -186,8 +171,7 @@ public final class AppModel {
     public func openDaily(_ day: DayKey) -> GameModel? {
         guard isDailyAvailable(day) else { return nil }
         if let open = openDailyGame, open.state.kind == .daily(day.key) { return open }
-        flushSave(.dailyGame(day.key)) // a debounced save from the last time it was open
-        let state = store.load(GameState.self, for: .dailyGame(day.key))
+        let state = archive.saved(day)
             ?? GameState(puzzle: dailyPuzzle(for: day), kind: .daily(day.key))
         let game = makeModel(state)
         openDailyGame = game
@@ -200,7 +184,7 @@ public final class AppModel {
         if day < DailyChallenges.firstDay { return .unavailable }
         if day > today { return .future }
         if isDailySolved(day) { return .solved }
-        if startedDailies.contains(day.key) { return .started }
+        if archive.started.contains(day.key) { return .started }
         return day == today ? .today : .notPlayed
     }
 
@@ -240,7 +224,7 @@ public final class AppModel {
         change(&settings)
         regularGame?.update(options: settings.options)
         openDailyGame?.update(options: settings.options)
-        store.save(settings, for: .settings)
+        settingsUnsaved = !store.save(settings, for: .settings)
     }
 
     // MARK: - Lifecycle
@@ -254,11 +238,9 @@ public final class AppModel {
 
     /// Writes every pending save now.
     public func flush() {
-        for task in pendingSaves.values { task.cancel() }
-        pendingSaves.removeAll()
-        let writes = pendingWrites
-        pendingWrites.removeAll()
-        for write in writes.values { write() }
+        saves.flush()
+        archive.retry()
+        if settingsUnsaved { settingsUnsaved = !store.save(settings, for: .settings) }
     }
 
     // MARK: - Wiring
@@ -290,32 +272,30 @@ public final class AppModel {
     private func gameChanged(_ state: GameState) {
         switch state.kind {
         case .regular:
-            // A replaced game's late callbacks must never overwrite the current save.
             guard regularGame?.state.id == state.id else { return }
-            scheduleSave(.regularGame) { [store] in store.save(state, for: .regularGame) }
-        case let .daily(key):
-            // Only this day's game is written; the index changes only when "started" does.
-            let started = Self.isStarted(state)
-            if started != startedDailies.contains(key) {
-                if started { startedDailies.insert(key) } else { startedDailies.remove(key) }
-                store.save(startedDailies.sorted(), for: .startedDailies)
-            }
-            scheduleSave(.dailyGame(key)) { [store] in store.save(state, for: .dailyGame(key)) }
+        case .daily(let key):
+            archive.update(state, key: key)
         }
+        // onFinish already saved the final state and its record together.
+        if state.status != .won { saves.schedule(state) }
     }
 
     private func gameFinished(_ state: GameState) {
         guard state.status == .won else { return }
+        if state.kind == .regular && regularGame?.state.id != state.id { return }
         let day = dailyDay(state)
-        let previousBest = stats(for: state.puzzle.difficulty).best
-        let elapsed = currentElapsed(state)
-        lastResult = GameResult(
-            puzzle: Puzzle(givens: state.puzzle.givens, solution: state.solution, difficulty: state.puzzle.difficulty), daily: day, elapsed: elapsed, mistakes: state.mistakes,
-            hintsUsed: GameState.hintsPerGame - state.hintsLeft, previousBest: previousBest
+        let replay = day.map(isDailySolved) ?? false
+        let record = GameRecord(
+            id: state.id, difficulty: state.puzzle.difficulty, daily: day, outcome: .solved,
+            elapsed: currentElapsed(state), mistakes: state.mistakes,
+            hintsUsed: GameState.hintsPerGame - state.hintsLeft, finishedAt: clock.now
         )
-        // A daily counts once, however many times it's replayed.
-        if let day, isDailySolved(day) { return }
-        appendRecord(state, outcome: .solved)
+        lastResult = GameResult(
+            puzzle: Puzzle(givens: state.puzzle.givens, solution: state.solution, difficulty: state.puzzle.difficulty),
+            record: record, previousBest: stats(for: record.difficulty).best, isReplay: replay
+        )
+        if !replay && !records.contains(where: { $0.id == record.id }) { records.append(record) }
+        saves.finish(state, records: records)
     }
 
     /// Regular games only: leaving unfinished is abandoning; leaving after losing is a loss.
@@ -335,7 +315,7 @@ public final class AppModel {
             elapsed: currentElapsed(state), mistakes: state.mistakes,
             hintsUsed: GameState.hintsPerGame - state.hintsLeft, finishedAt: clock.now
         ))
-        store.save(records, for: .records)
+        saves.saveRecords(records)
     }
 
     private func currentElapsed(_ state: GameState) -> TimeInterval {
@@ -350,21 +330,4 @@ public final class AppModel {
         return nil
     }
 
-    /// Writes `key`'s pending save now, if there is one.
-    private func flushSave(_ key: StoreKey) {
-        pendingSaves.removeValue(forKey: key)?.cancel()
-        pendingWrites.removeValue(forKey: key)?()
-    }
-
-    private func scheduleSave(_ key: StoreKey, _ write: @escaping () -> Void) {
-        guard saveDelay > .zero else { write(); return }
-        pendingWrites[key] = write
-        pendingSaves[key]?.cancel()
-        pendingSaves[key] = Task { [weak self, saveDelay] in
-            try? await Task.sleep(for: saveDelay)
-            guard !Task.isCancelled, let self, let write = pendingWrites.removeValue(forKey: key) else { return }
-            pendingSaves[key] = nil
-            write()
-        }
-    }
 }

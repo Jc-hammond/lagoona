@@ -63,6 +63,11 @@ public final class GameModel {
     public var isMistakeLimitActive: Bool { options.isMistakeLimitActive }
     public var canUseSecondChance: Bool { state.status == .lost && !state.secondChanceUsed }
     public var canFillAllNotes: Bool { difficulty.allowsFillAllNotes }
+    public var canUndo: Bool { isPlayable && !state.history.isEmpty }
+    public var canErase: Bool { canEdit(state.selected) && (state.values[state.selected] != 0 || state.notes[state.selected] != 0) }
+    public var canHint: Bool { isPlayable && state.hintsLeft > 0 }
+    /// True while the elapsed timer is actively advancing.
+    public var isTimerRunning: Bool { runningSince != nil }
 
     public var elapsed: TimeInterval {
         state.elapsed + (runningSince.map { clock.now.timeIntervalSince($0) } ?? 0)
@@ -133,7 +138,7 @@ public final class GameModel {
     // MARK: - Intents
 
     public func select(_ i: Int) {
-        guard (0..<81).contains(i) else { return }
+        guard isPlayable, (0..<81).contains(i) else { return }
         state.selected = i
         var ripple: [Int: Int] = [:]
         if options.highlightPeers {
@@ -143,6 +148,7 @@ public final class GameModel {
     }
 
     public func moveSelection(_ direction: Direction) {
+        guard isPlayable else { return }
         let r = Geometry.row(state.selected), c = Geometry.column(state.selected)
         switch direction {
         case .up: select(max(0, r - 1) * 9 + c)
@@ -153,6 +159,7 @@ public final class GameModel {
     }
 
     public func toggleNotesMode() {
+        guard isPlayable else { return }
         state.notesMode.toggle()
         changed()
     }
@@ -163,52 +170,63 @@ public final class GameModel {
         if state.notesMode { toggleNote(digit); return }
         let i = state.selected
         guard canEdit(i), state.values[i] != digit else { return }
-        pushHistory(i)
-        adoptAlternateSolution(placing: digit, at: i)
-        state.values[i] = digit
-        state.notes[i] = 0
+        let events = recordingHistory(cell: i) { () -> [Feedback] in
+            adoptAlternateSolution(placing: digit, at: i)
+            state.values[i] = digit
+            state.notes[i] = 0
 
-        guard isCorrect(i) else {
-            var events: [Feedback] = []
-            if options.instantMistakes {
-                state.mistakes += 1
-                events.append(.mistake(cell: i))
-                if options.isMistakeLimitActive, state.mistakes >= GameState.mistakeLimit {
-                    finish(.lost)
-                    events.append(.lost)
+            guard isCorrect(i) else {
+                var events: [Feedback] = []
+                if options.instantMistakes {
+                    state.mistakes += 1
+                    events.append(.mistake(cell: i))
+                    if options.isMistakeLimitActive, state.mistakes >= GameState.mistakeLimit {
+                        finish(.lost)
+                        events.append(.lost)
+                    }
+                } else {
+                    events.append(.placed(cell: i))
+                    events += revealIfFull()
                 }
-            } else {
-                events.append(.placed(cell: i))
-                events += revealIfFull()
+                return events
             }
-            emit(events)
-            return
+            return [.placed(cell: i)] + afterCorrectPlacement(i)
         }
-        emit([.placed(cell: i)] + afterCorrectPlacement(i))
+        emit(events)
     }
 
     /// Toggles a pencil mark in the selected cell regardless of Notes mode.
     public func toggleNote(_ digit: Int) {
         let i = state.selected
         guard canEdit(i), state.values[i] == 0, (1...9).contains(digit) else { return }
-        pushHistory(i)
-        state.notes[i] ^= Mask.bit(digit)
-        emit([.noteToggled(cell: i, digit: digit, isOn: state.notes[i] & Mask.bit(digit) != 0)])
+        let isOn = recordingHistory(cell: i) { () -> Bool in
+            state.notes[i] ^= Mask.bit(digit)
+            return state.notes[i] & Mask.bit(digit) != 0
+        }
+        emit([.noteToggled(cell: i, digit: digit, isOn: isOn)])
     }
 
     public func erase() {
         let i = state.selected
         guard canEdit(i), state.values[i] != 0 || state.notes[i] != 0 else { return }
-        pushHistory(i)
-        state.values[i] = 0
-        state.notes[i] = 0
+        recordingHistory(cell: i) {
+            state.values[i] = 0
+            state.notes[i] = 0
+        }
         emit([.removed(cell: i)])
     }
 
     public func undo() {
         guard isPlayable, let last = state.history.popLast() else { return }
-        state.values = last.values
-        state.notes = last.notes
+        if let changes = last.changes {
+            for change in changes {
+                state.values[change.index] = change.value
+                state.notes[change.index] = change.notes
+            }
+        } else if let values = last.values, let notes = last.notes {
+            state.values = values
+            state.notes = notes
+        }
         state.selected = last.cell
         emit([.undone(cell: last.cell)])
     }
@@ -220,23 +238,26 @@ public final class GameModel {
             ? sel
             : (0..<81).first { !isGiven($0) && !isCorrect($0) }
         guard let i = target else { return }
-        pushHistory(i)
-        state.values[i] = state.solution[i]
-        state.notes[i] = 0
-        state.hintsLeft -= 1
-        state.usedHint = true
-        state.selected = i
-        emit([.hint(cell: i)] + afterCorrectPlacement(i))
+        let events = recordingHistory(cell: i) { () -> [Feedback] in
+            state.values[i] = state.solution[i]
+            state.notes[i] = 0
+            state.hintsLeft -= 1
+            state.usedHint = true
+            state.selected = i
+            return [.hint(cell: i)] + afterCorrectPlacement(i)
+        }
+        emit(events)
     }
 
     public func fillAllNotes() {
         guard isPlayable, canFillAllNotes else { return }
-        pushHistory(state.selected)
-        let candidates = PuzzleEngine.candidates(Board(cells: state.values))
-        for i in 0..<81 {
-            state.notes[i] = state.values[i] == 0
-                ? candidates[i].reduce(UInt16(0)) { $0 | Mask.bit($1) }
-                : 0
+        recordingHistory(cell: state.selected) {
+            let candidates = PuzzleEngine.candidates(Board(cells: state.values))
+            for i in 0..<81 {
+                state.notes[i] = state.values[i] == 0
+                    ? candidates[i].reduce(UInt16(0)) { $0 | Mask.bit($1) }
+                    : 0
+            }
         }
         emit([.notesFilled])
     }
@@ -319,8 +340,18 @@ public final class GameModel {
         abs(Geometry.row(a) - Geometry.row(b)) + abs(Geometry.column(a) - Geometry.column(b))
     }
 
-    private func pushHistory(_ cell: Int) {
-        state.history.append(.init(values: state.values, notes: state.notes, cell: cell))
+    private func recordingHistory<Result>(cell: Int, _ body: () -> Result) -> Result {
+        let beforeValues = state.values
+        let beforeNotes = state.notes
+        let result = body()
+        // A won game drops its undo history; don't re-append the winning move.
+        guard state.status != .won else { return result }
+        var deltas: [GameState.CellDelta] = []
+        for idx in 0..<81 where state.values[idx] != beforeValues[idx] || state.notes[idx] != beforeNotes[idx] {
+            deltas.append(.init(index: idx, value: beforeValues[idx], notes: beforeNotes[idx]))
+        }
+        state.history.append(.init(changes: deltas, cell: cell))
+        return result
     }
 
     private func afterCorrectPlacement(_ i: Int) -> [Feedback] {

@@ -9,9 +9,9 @@ final class CountingStore: Store, @unchecked Sendable {
     private(set) var reads: [StoreKey] = []
 
     func data(for key: StoreKey) -> Data? { reads.append(key); return base.data(for: key) }
-    func setData(_ data: Data?, for key: StoreKey) {
+    func setData(_ data: Data?, for key: StoreKey) -> Bool {
         bytesWritten[key, default: 0] += data?.count ?? 0
-        base.setData(data, for: key)
+        return base.setData(data, for: key)
     }
     func reset() { bytesWritten = [:]; reads = [] }
 }

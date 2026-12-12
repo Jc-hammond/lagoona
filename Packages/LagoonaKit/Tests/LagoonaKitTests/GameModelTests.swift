@@ -384,9 +384,47 @@ struct TimerTests {
         let game = makeGame()
         game.select(2)
         game.pause()
+        game.select(40)
+        game.moveSelection(.right)
+        game.toggleNotesMode()
         game.place(4)
+        #expect(game.selected == 2)
+        #expect(!game.isNotesMode)
         #expect(game.cell(2).value == 0)
         #expect(game.status == .paused)
+        #expect(!game.isTimerRunning)
+        #expect(!game.canUndo)
+        #expect(!game.canErase)
+        #expect(!game.canHint)
+    }
+
+    @Test func toolAvailabilityAndCompactUndoHistory() throws {
+        let game = makeGame()
+        #expect(!game.canUndo)
+        #expect(game.canHint)
+
+        // Given cell cannot be erased.
+        game.select(0)
+        #expect(!game.canErase)
+
+        // Place a note in a peer, then place the correct digit (auto-clears peer note).
+        game.select(3); game.toggleNote(4)
+        #expect(game.canUndo)
+        #expect(game.canErase)
+        game.select(2)
+        #expect(!game.canErase) // empty cell
+        game.place(4)
+        #expect(game.cell(3).notes.isEmpty)
+        #expect(!game.canErase) // correct placement is locked
+
+        // Undo restores both the placed digit AND the auto-cleared peer note.
+        game.undo()
+        #expect(game.cell(2).value == 0)
+        #expect(game.cell(3).notes == [4])
+
+        // Compact delta encoding stays small across many moves.
+        let encoded = try JSONEncoder().encode(game.state)
+        #expect(encoded.count < 2_500)
     }
 
     @Test func formatsTime() {
