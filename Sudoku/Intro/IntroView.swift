@@ -47,6 +47,7 @@ struct IntroView: View {
                         .padding(.horizontal, 24)
                         .padding(.bottom, 10)
                     }
+                    .defaultScrollAnchor(.center, for: .alignment)
                     .scrollBounceBehavior(.basedOnSize)
                     .tag(i)
                 }
@@ -73,6 +74,8 @@ struct IntroView: View {
             .padding(.horizontal, 24)
         }
         .padding(.vertical, 16)
+        .frame(maxWidth: 560, maxHeight: 760)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .foregroundStyle(palette.ink)
         .background(palette.ground.ignoresSafeArea())
     }
@@ -116,6 +119,7 @@ struct IntroView: View {
                     ForEach(1...9, id: \.self) { d in
                         Text(d == 2 && guess != 2 ? "?" : "\(d)").font(.digit(16, weight: .semibold))
                             .frame(maxWidth: 30, minHeight: 30)
+                            .foregroundStyle(d == 2 ? palette.onAccent : palette.ink)
                             .background(d == 2 ? palette.accent : palette.surface)
                     }
                 }

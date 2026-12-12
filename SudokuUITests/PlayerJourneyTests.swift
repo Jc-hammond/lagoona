@@ -23,6 +23,68 @@ final class PlayerJourneyTests: XCTestCase {
         button.tap()
     }
 
+    private func selectTab(_ title: String) {
+        let tab = app.tabBars.buttons[title].firstMatch
+        if tab.exists {
+            tab.tap()
+        } else {
+            let item = app.descendants(matching: .any)[title].firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout: 5))
+            item.tap()
+        }
+    }
+
+    func testHomeThemesAndAboutLinks() {
+        start()
+        for theme in ["Ink", "Paper", "Grape", "Night", "Lagoon"] {
+            selectTab("Settings")
+            let swatch = app.buttons["\(theme) theme"].firstMatch
+            XCTAssertTrue(swatch.waitForExistence(timeout: 5))
+            swatch.tap()
+            XCTAssertTrue(swatch.wait(for: \.isSelected, toEqual: true, timeout: 5))
+            selectTab("Play")
+            XCTAssertTrue(app.buttons["Play today's daily"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.buttons["Start Easy"].isHittable)
+            capture("Home-\(theme)")
+        }
+        selectTab("Settings")
+        let dark = app.buttons["Dark"].firstMatch
+        XCTAssertTrue(dark.waitForExistence(timeout: 5))
+        dark.tap()
+        XCTAssertTrue(dark.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        capture("Settings-dark")
+        selectTab("Play")
+        XCTAssertTrue(app.buttons["More levels"].waitForExistence(timeout: 5))
+        capture("Home-dark")
+        selectTab("Settings")
+        let all = app.descendants(matching: .any)
+        let privacy = all["Privacy policy"].firstMatch
+        for _ in 0..<5 where !privacy.exists || !privacy.isHittable { app.swipeUp() }
+        for name in ["Support", "Send feedback", "Privacy policy"] {
+            XCTAssertTrue(all[name].firstMatch.isHittable, "Missing \(name)")
+        }
+        capture("About")
+    }
+
+    func testMoreLevelsAndResumeKeepRegularAndDailySeparate() {
+        start()
+        press("More levels")
+        let master = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Master'")).firstMatch
+        XCTAssertTrue(master.waitForExistence(timeout: 5))
+        master.tap()
+        XCTAssertTrue(app.buttons["newGameStart"].label.contains("Master"))
+        press("Close")
+        XCTAssertTrue(app.buttons["newGameStart"].waitForNonExistence(timeout: 5))
+        press("Start Medium")
+        XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 15))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.buttons["Continue"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Daily puzzle"].isHittable)
+        capture("Home-resume")
+        press("Continue")
+        XCTAssertTrue(app.staticTexts["Medium"].waitForExistence(timeout: 8))
+    }
+
     func testTryADigitAndPencilMark() {
         continueAfterFailure = false
         app.launchArguments = ["-uiTesting"]
@@ -36,6 +98,7 @@ final class PlayerJourneyTests: XCTestCase {
         capture("02-notes")
         press("Skip")
         XCTAssertTrue(app.buttons["Start Easy"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Play today's daily"].isHittable)
         capture("03-home")
     }
 
