@@ -8,10 +8,9 @@ struct ResultsView: View {
     let onNextPuzzle: () -> Void
 
     @Environment(\.palette) private var palette
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.displayScale) private var displayScale
-    @State private var shownTime: TimeInterval = 0
+    @State private var showShareOptions = false
     @State private var wave = 0
     @State private var shareImage: Image?
 
@@ -23,7 +22,6 @@ struct ResultsView: View {
             .scrollBounceBehavior(.basedOnSize)
             actions
         }
-        .ignoresSafeArea(.keyboard)
         .foregroundStyle(palette.ink)
         .padding(.horizontal, 24)
         .padding(.vertical, 12)
@@ -33,18 +31,50 @@ struct ResultsView: View {
         .task {
             shareImage = renderShareCard()
             wave += 1
-            if reduceMotion {
-                shownTime = result.elapsed
-                return
+        }
+        .sheet(isPresented: $showShareOptions) {
+            dailyShareOptions
+                .presentationDetents(typeSize >= .xxLarge ? [.large] : [.medium, .large])
+        }
+    }
+
+    private var dailyShareOptions: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text(verbatim: result.shareText)
+                        .font(.body)
+                        .lineSpacing(5)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding()
+                        .background(palette.surface, in: .rect(cornerRadius: 18))
+                    ShareLink(item: result.shareText) {
+                        Label("Share challenge link", systemImage: "link").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.glassProminent).controlSize(.large)
+                    .tint(palette.accent).foregroundStyle(palette.onAccent)
+                    if let shareImage {
+                        ShareLink(item: shareImage, message: Text(result.shareText),
+                                  preview: SharePreview(shareHeadline, image: shareImage)) {
+                            Label("Share result card", systemImage: "photo").frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.glass).controlSize(.large)
+                    }
+                }
+                .padding(20)
             }
-            // Count the time up from zero.
-            let steps = 30
-            for s in 1...steps {
-                try? await Task.sleep(for: .milliseconds(28))
-                guard !Task.isCancelled else { return }
-                withAnimation(.snappy) { shownTime = result.elapsed * Double(s) / Double(steps) }
+            .scrollBounceBehavior(.basedOnSize)
+            .background(palette.ground.ignoresSafeArea())
+            .navigationTitle("Share daily")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close sharing", systemImage: "xmark") { showShareOptions = false }
+                        .labelStyle(.iconOnly)
+                }
             }
         }
+        .foregroundStyle(palette.ink)
     }
 
     private var summary: some View {
@@ -75,7 +105,7 @@ struct ResultsView: View {
                 .frame(maxWidth: .infinity)
             let layout = typeSize >= .xxLarge ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
             layout {
-                tile("TIME", formatElapsed(shownTime), detail: deltaText, detailColor: palette.user)
+                tile("TIME", formatElapsed(result.elapsed), detail: deltaText, detailColor: palette.user)
                 tile("MISTAKES", "\(result.mistakes)", detail: result.isFlawless ? "Flawless" : nil)
                 tile("HINTS", "\(result.hintsUsed)", detail: result.hintsUsed == 0 ? "None used" : nil)
             }
@@ -90,16 +120,8 @@ struct ResultsView: View {
             .buttonStyle(.glassProminent).controlSize(.extraLarge).tint(palette.accent).foregroundStyle(palette.onAccent)
             let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
             layout {
-                if let shareImage, result.daily != nil {
-                    Menu {
-                        ShareLink(item: result.shareText) {
-                            Label("Share challenge link", systemImage: "link")
-                        }
-                        ShareLink(item: shareImage, message: Text(result.shareText),
-                                  preview: SharePreview(shareHeadline, image: shareImage)) {
-                            Label("Share result card", systemImage: "photo")
-                        }
-                    } label: {
+                if result.daily != nil {
+                    Button { showShareOptions = true } label: {
                         Label("Share", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.glass).controlSize(.large)
