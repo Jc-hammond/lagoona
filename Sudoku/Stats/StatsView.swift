@@ -40,7 +40,8 @@ struct StatsView: View {
                 .background(palette.surface, in: .rect(cornerRadius: 26))
                 .accessibilityElement(children: .combine)
 
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 10) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10),
+                                         count: typeSize.isAccessibilitySize ? 1 : 2), spacing: 10) {
                     tile("SOLVED", "\(stats.solved)")
                     tile("WIN RATE", stats.winRate.map { "\(Int(($0 * 100).rounded()))%" } ?? "—")
                     tile("FLAWLESS", "\(stats.flawless)")

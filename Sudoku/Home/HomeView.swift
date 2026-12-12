@@ -48,7 +48,7 @@ struct HomeView: View {
     private var header: some View {
         HStack(alignment: .bottom) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(app.today.longLabel).font(.subheadline.weight(.bold)).foregroundStyle(palette.ink2)
+                Text(typeSize.isAccessibilitySize ? app.today.shortLabel : app.today.longLabel).font(.subheadline.weight(.bold)).foregroundStyle(palette.ink2)
                 Text("Lagoona\(Text(".").foregroundStyle(palette.accent))")
                     .displayFont(36)
                     .accessibilityAddTraits(.isHeader)
@@ -120,12 +120,14 @@ struct HomeView: View {
     /// The board is content; the bar floating over it is glass.
     private func heroBoard<Bar: View>(values: [Int], givens: Board, @ViewBuilder bar: () -> Bar) -> some View {
         VStack(spacing: stacked ? 12 : -6) {
-            MiniBoard(values: values, givens: givens)
-                .background {
-                    RoundedRectangle(cornerRadius: BoardShape.outerRadius, style: .continuous)
-                        .fill(palette.surface)
-                        .shadow(color: palette.ink.opacity(0.12), radius: 20, y: 14)
-                }
+            if !typeSize.isAccessibilitySize {
+                MiniBoard(values: values, givens: givens)
+                    .background {
+                        RoundedRectangle(cornerRadius: BoardShape.outerRadius, style: .continuous)
+                            .fill(palette.surface)
+                            .shadow(color: palette.ink.opacity(0.12), radius: 20, y: 14)
+                    }
+            }
             let layout = stacked ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 0))
             layout { bar() }
                 .padding(.leading, stacked ? 12 : 20).padding(.trailing, 10)

@@ -196,7 +196,26 @@ struct GameView: View {
         }
     }
 
+    @ViewBuilder
     private var statsRow: some View {
+        if app.settings.options.quietMode {
+            HStack {
+                Text("Quiet mode").font(.headline)
+                Spacer()
+                Text("\(Int((game.progress * 100).rounded()))%")
+                    .font(.headline.monospacedDigit())
+                    .accessibilityLabel("\(Int((game.progress * 100).rounded())) percent filled")
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            .foregroundStyle(palette.ink2)
+            .padding(.horizontal, 8)
+        } else {
+            standardStats
+        }
+    }
+
+    private var standardStats: some View {
         HStack {
             VStack(alignment: .leading, spacing: 3) {
                 Text("MISTAKES").labelFont().foregroundStyle(palette.ink2)
@@ -241,6 +260,9 @@ struct GameView: View {
                 }
             }
         }
+        .lineLimit(1)
+        .minimumScaleFactor(0.6)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .foregroundStyle(palette.ink)
         .padding(.horizontal, 8)
     }

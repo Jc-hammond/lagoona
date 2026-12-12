@@ -11,7 +11,7 @@ final class PlayerJourneyTests: XCTestCase {
     }
 
     private func capture(_ name: String) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
@@ -42,6 +42,7 @@ final class PlayerJourneyTests: XCTestCase {
     func testLargeTextCanStartQuietGame() {
         start(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"])
         XCTAssertTrue(app.buttons["New game"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Play today's daily"].isHittable)
         capture("04-home-large")
         press("New game")
         let startButton = app.buttons["newGameStart"]
@@ -55,7 +56,9 @@ final class PlayerJourneyTests: XCTestCase {
         XCTAssertTrue(startButton.isHittable)
         press("newGameStart")
         XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 15))
-        XCTAssertTrue(app.staticTexts["Hidden"].exists)
+        XCTAssertTrue(app.staticTexts["Quiet mode"].exists)
+        XCTAssertFalse(app.staticTexts["MISTAKES"].exists)
+        XCTAssertFalse(app.staticTexts["TIME"].exists)
         capture("06-quiet")
     }
 
@@ -119,6 +122,19 @@ final class PlayerJourneyTests: XCTestCase {
         app.tabBars.buttons["Stats"].tap()
         XCTAssertTrue(app.staticTexts["1 solve"].waitForExistence(timeout: 5))
         capture("10-stats")
+    }
+
+    func testLargeTextResultsKeepActionsAvailable() {
+        start(["-debugNearlySolved", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"])
+        press("Continue")
+        press("Hint")
+        press("Hint")
+        XCTAssertTrue(app.buttons["Next puzzle"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Next puzzle"].isHittable)
+        XCTAssertTrue(app.buttons["Home"].isHittable)
+        capture("11-results-large")
+        press("Home")
+        XCTAssertTrue(app.tabBars.buttons["Play"].waitForExistence(timeout: 10))
     }
 
     func testRegularResultToNextPuzzle() {

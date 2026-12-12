@@ -9,12 +9,45 @@ struct ResultsView: View {
 
     @Environment(\.palette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.displayScale) private var displayScale
     @State private var shownTime: TimeInterval = 0
     @State private var wave = 0
     @State private var shareImage: Image?
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            ScrollView {
+                summary
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            actions
+        }
+        .ignoresSafeArea(.keyboard)
+        .foregroundStyle(palette.ink)
+        .padding(.horizontal, 24)
+        .padding(.vertical, 12)
+        .frame(maxWidth: 560)
+        .frame(maxWidth: .infinity)
+        .background(palette.ground.ignoresSafeArea())
+        .task {
+            shareImage = renderShareCard()
+            wave += 1
+            if reduceMotion {
+                shownTime = result.elapsed
+                return
+            }
+            // Count the time up from zero.
+            let steps = 30
+            for s in 1...steps {
+                try? await Task.sleep(for: .milliseconds(28))
+                guard !Task.isCancelled else { return }
+                withAnimation(.snappy) { shownTime = result.elapsed * Double(s) / Double(steps) }
+            }
+        }
+    }
+
+    private var summary: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
                 Button("Close", systemImage: "xmark") { onHome() }
@@ -35,75 +68,58 @@ struct ResultsView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(kicker).labelFont().foregroundStyle(palette.accentText)
                 Text("Solved\(Text(".").foregroundStyle(palette.accent))")
-                    .displayFont(56)
+                    .displayFont(56).lineLimit(1).minimumScaleFactor(0.6)
                     .accessibilityAddTraits(.isHeader)
             }
             MiniBoard(values: result.puzzle.solution.cells, givens: result.puzzle.givens, waveTrigger: wave)
                 .frame(maxWidth: .infinity)
-            HStack(spacing: 10) {
+            let layout = typeSize >= .xxLarge ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+            layout {
                 tile("TIME", formatElapsed(shownTime), detail: deltaText, detailColor: palette.user)
                 tile("MISTAKES", "\(result.mistakes)", detail: result.isFlawless ? "Flawless" : nil)
                 tile("HINTS", "\(result.hintsUsed)", detail: result.hintsUsed == 0 ? "None used" : nil)
             }
-            Spacer(minLength: 0)
-            VStack(spacing: 10) {
-                Button { onNextPuzzle() } label: {
-                    Text("Next puzzle").font(.headline).frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.glassProminent).controlSize(.extraLarge).tint(palette.accent).foregroundStyle(palette.onAccent)
-                HStack(spacing: 10) {
-                    if let shareImage, result.daily != nil {
-                        Menu {
-                            ShareLink(item: result.shareText) {
-                                Label("Share challenge link", systemImage: "link")
-                            }
-                            ShareLink(item: shareImage, message: Text(result.shareText),
-                                      preview: SharePreview(shareHeadline, image: shareImage)) {
-                                Label("Share result card", systemImage: "photo")
-                            }
-                        } label: {
-                            Label("Share", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.glass).controlSize(.large)
-                    } else if let shareImage {
-                        ShareLink(
-                            item: shareImage,
-                            message: Text(result.shareText),
-                            preview: SharePreview(shareHeadline, image: shareImage)
-                        ) {
-                            Label("Share", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.glass).controlSize(.large)
-                    } else {
-                        ShareLink(item: result.shareText) {
-                            Label("Share", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.glass).controlSize(.large)
-                    }
-                    Button { onHome() } label: { Text("Home").frame(maxWidth: .infinity) }
-                        .buttonStyle(.glass).controlSize(.large)
-                }
-            }
         }
-        .foregroundStyle(palette.ink)
-        .padding(.horizontal, 24)
-        .padding(.vertical, 12)
-        .frame(maxWidth: 560)
-        .frame(maxWidth: .infinity)
-        .background(palette.ground.ignoresSafeArea())
-        .task {
-            shareImage = renderShareCard()
-            wave += 1
-            if reduceMotion {
-                shownTime = result.elapsed
-                return
+    }
+
+    private var actions: some View {
+        VStack(spacing: 10) {
+            Button { onNextPuzzle() } label: {
+                Text("Next puzzle").font(.headline).frame(maxWidth: .infinity)
             }
-            // Count the time up from zero.
-            let steps = 30
-            for s in 1...steps {
-                try? await Task.sleep(for: .milliseconds(28))
-                guard !Task.isCancelled else { return }
-                withAnimation(.snappy) { shownTime = result.elapsed * Double(s) / Double(steps) }
+            .buttonStyle(.glassProminent).controlSize(.extraLarge).tint(palette.accent).foregroundStyle(palette.onAccent)
+            let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+            layout {
+                if let shareImage, result.daily != nil {
+                    Menu {
+                        ShareLink(item: result.shareText) {
+                            Label("Share challenge link", systemImage: "link")
+                        }
+                        ShareLink(item: shareImage, message: Text(result.shareText),
+                                  preview: SharePreview(shareHeadline, image: shareImage)) {
+                            Label("Share result card", systemImage: "photo")
+                        }
+                    } label: {
+                        Label("Share", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.glass).controlSize(.large)
+                } else if let shareImage {
+                    ShareLink(
+                        item: shareImage,
+                        message: Text(result.shareText),
+                        preview: SharePreview(shareHeadline, image: shareImage)
+                    ) {
+                        Label("Share", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.glass).controlSize(.large)
+                } else {
+                    ShareLink(item: result.shareText) {
+                        Label("Share", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.glass).controlSize(.large)
+                }
+                Button { onHome() } label: { Text("Home").frame(maxWidth: .infinity) }
+                    .buttonStyle(.glass).controlSize(.large)
             }
         }
     }
