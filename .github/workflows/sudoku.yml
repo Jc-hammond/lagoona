@@ -15,33 +15,26 @@ concurrency:
 
 jobs:
   verify:
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Select Xcode and an available iPhone
+      - name: Select an iPhone on iOS 27
         run: |
           set -euo pipefail
+          xcodebuild -version
           python3 - <<'PY'
-          import json, os, pathlib, re, subprocess
-          apps = pathlib.Path("/Applications").glob("Xcode*.app")
-          for app in sorted(apps, key=lambda p: [int(v) for v in re.findall(r"\d+", p.name)], reverse=True):
-              os.environ["DEVELOPER_DIR"] = str(app / "Contents/Developer")
-              sdk = subprocess.check_output(["xcrun", "--sdk", "iphonesimulator", "--show-sdk-version"], text=True)
-              if int(sdk.split(".")[0]) < 27:
-                  continue
-              devices = json.loads(subprocess.check_output(["xcrun","simctl","list","devices","available","-j"]))["devices"]
-              phones = [d for runtime, group in devices.items() if re.search(r"iOS-27-\d+$", runtime)
-                        for d in group if d["name"].startswith("iPhone")]
-              if phones:
-                  with open(os.environ["GITHUB_ENV"], "a") as env:
-                      print("DEVELOPER_DIR=" + os.environ["DEVELOPER_DIR"], file=env)
-                      print("SIM_ID=" + phones[0]["udid"], file=env)
-                  break
-          else:
-              raise SystemExit("This runner needs Xcode 27 and an iOS 27 simulator.")
+          import json, os, re, subprocess
+          devices = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))["devices"]
+          phones = [(int(runtime.rsplit("-", 1)[1]), d["name"] == "iPhone 17", d["udid"])
+                    for runtime, group in devices.items() if re.search(r"iOS-27-\d+$", runtime)
+                    for d in group if d["name"].startswith("iPhone")]
+          if not phones:
+              raise SystemExit("This runner needs an iOS 27 simulator.")
+          with open(os.environ["GITHUB_ENV"], "a") as env:
+              print("SIM_ID=" + max(phones)[2], file=env)
           PY
       - name: Build the release without signing
         run: |
@@ -49,13 +42,10 @@ jobs:
             -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO
       - name: Run rules, recovery and generation checks
         working-directory: Packages/LagoonaKit
-        run: |
-          xcodebuild test -scheme LagoonaKit -destination "id=$SIM_ID" -parallel-testing-enabled NO
+        run: swift test
       - name: Benchmark generation on a release build
         working-directory: Packages/LagoonaKit
-        run: |
-          TEST_RUNNER_LAGOONA_BENCHMARK=1 xcodebuild test -scheme LagoonaKit -configuration Release \
-            -destination "id=$SIM_ID" -only-testing:LagoonaKitTests/PerformanceTests -parallel-testing-enabled NO
+        run: LAGOONA_BENCHMARK=1 swift test -c release --filter PerformanceTests
       - name: Play the UI journeys
         run: |
           xcodebuild test -project Sudoku.xcodeproj -scheme Sudoku -destination "id=$SIM_ID" \
