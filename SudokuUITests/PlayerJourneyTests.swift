@@ -170,8 +170,19 @@ final class PlayerJourneyTests: XCTestCase {
 
     func testDailyResultAndStatsAgree() {
         start(["-debugNearlySolvedDaily"])
+        let daily = app.buttons["Play today's daily"]
+        XCTAssertTrue(daily.waitForExistence(timeout: 10))
+        XCTAssertTrue((daily.value as? String)?.contains("clues") == true)
         press("Play today's daily")
         press("Hint")
+        app.navigationBars.buttons.firstMatch.tap()
+        let resume = app.buttons["Continue today's daily"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 5))
+        XCTAssertTrue((resume.value as? String)?.contains("In progress") == true)
+        capture("Daily-started")
+        resume.tap()
+        XCTAssertTrue(app.buttons["Hint"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.buttons["Hint"].value as? String, "2 left")
         press("Hint")
         XCTAssertTrue(app.buttons["Next puzzle"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.staticTexts["Flawless"].exists)
@@ -184,6 +195,10 @@ final class PlayerJourneyTests: XCTestCase {
         capture("09-share")
         press("Close sharing")
         press("Home")
+        let solved = app.buttons["View today's solved daily"]
+        XCTAssertTrue(solved.waitForExistence(timeout: 10))
+        XCTAssertTrue((solved.value as? String)?.contains("Solved in") == true)
+        capture("Daily-solved")
         XCTAssertTrue(app.tabBars.buttons["Stats"].waitForExistence(timeout: 10))
         app.tabBars.buttons["Stats"].tap()
         XCTAssertTrue(app.staticTexts["1 solve"].waitForExistence(timeout: 5))
