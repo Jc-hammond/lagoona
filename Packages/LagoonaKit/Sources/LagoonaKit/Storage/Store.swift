@@ -3,6 +3,7 @@ import os
 
 /// Where things are saved. Keys are file-like names.
 public indirect enum StoreKey: Hashable, Sendable {
+    case pendingFinish
     case regularGame
     /// 1.0 only: every daily game in one dictionary. Read once to migrate, then removed.
     case dailyGames
@@ -21,6 +22,7 @@ public indirect enum StoreKey: Hashable, Sendable {
 
     var fileName: String {
         switch self {
+        case .pendingFinish: "pending-finish"
         case .regularGame: "game-regular"
         case .dailyGames: "games-daily"
         case let .dailyGame(day): "game-daily-" + day
@@ -48,7 +50,7 @@ public enum StoreLoad<Value> {
 /// Saves and loads Codable values. Implementations must be safe to call from the main actor.
 public protocol Store: AnyObject, Sendable {
     func data(for key: StoreKey) -> Data?
-    func setData(_ data: Data?, for key: StoreKey)
+    @discardableResult func setData(_ data: Data?, for key: StoreKey) -> Bool
 }
 
 /// Each saved value is wrapped with a format version so later releases can migrate.
@@ -90,12 +92,17 @@ extension Store {
         return nil
     }
 
-    public func save<Value: Codable>(_ value: Value, for key: StoreKey) {
+    @discardableResult public func save<Value: Codable>(_ value: Value, for key: StoreKey) -> Bool {
         let envelope = Envelope(version: Self.formatVersion, value: value)
-        setData(try? JSONEncoder().encode(envelope), for: key)
+        do {
+            return setData(try JSONEncoder().encode(envelope), for: key)
+        } catch {
+            storeLog.error("Encoding failed for \(key.fileName): \(error.localizedDescription)")
+            return false
+        }
     }
 
-    public func remove(_ key: StoreKey) { setData(nil, for: key) }
+    @discardableResult public func remove(_ key: StoreKey) -> Bool { setData(nil, for: key) }
 }
 
 /// In-memory store for tests. Still round-trips through JSON so Codable bugs show up.
@@ -107,7 +114,10 @@ public final class MemoryStore: Store, @unchecked Sendable {
 
     public func data(for key: StoreKey) -> Data? { lock.withLock { storage[key] } }
 
-    public func setData(_ data: Data?, for key: StoreKey) { lock.withLock { storage[key] = data } }
+    @discardableResult public func setData(_ data: Data?, for key: StoreKey) -> Bool {
+        lock.withLock { storage[key] = data }
+        return true
+    }
 }
 
 /// JSON files in Application Support. Writes are atomic: a crash mid-write keeps the old file.
@@ -131,12 +141,20 @@ public final class FileStore: Store, @unchecked Sendable {
         lock.withLock { try? Data(contentsOf: url(key)) }
     }
 
-    public func setData(_ data: Data?, for key: StoreKey) {
+    @discardableResult public func setData(_ data: Data?, for key: StoreKey) -> Bool {
         lock.withLock {
-            if let data {
-                try? data.write(to: url(key), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-            } else {
-                try? FileManager.default.removeItem(at: url(key))
+            do {
+                if let data {
+                    try data.write(to: url(key), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+                } else {
+                    try FileManager.default.removeItem(at: url(key))
+                }
+                return true
+            } catch let error as CocoaError where data == nil && error.code == .fileNoSuchFile {
+                return true
+            } catch {
+                storeLog.error("Save failed for \(key.fileName): \(error.localizedDescription)")
+                return false
             }
         }
     }

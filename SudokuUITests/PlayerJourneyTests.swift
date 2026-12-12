@@ -1,0 +1,152 @@
+import XCTest
+
+@MainActor
+final class PlayerJourneyTests: XCTestCase {
+    private let app = XCUIApplication()
+
+    private func start(_ extra: [String] = []) {
+        continueAfterFailure = false
+        app.launchArguments = ["-uiTesting", "-skipIntro"] + extra
+        app.launch()
+    }
+
+    private func capture(_ name: String) {
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    private func press(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
+        let button = app.buttons[label].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 15), "Missing \(label)", file: file, line: line)
+        button.tap()
+    }
+
+    func testTryADigitAndPencilMark() {
+        continueAfterFailure = false
+        app.launchArguments = ["-uiTesting"]
+        app.launch()
+        press("Try 2")
+        XCTAssertTrue(app.staticTexts["That’s it! Each digit appears once."].exists)
+        capture("01-practice")
+        press("Next")
+        press("Pencil 4")
+        XCTAssertTrue(app.buttons["Pencil 4"].isSelected)
+        capture("02-notes")
+        press("Skip")
+        XCTAssertTrue(app.buttons["Start Easy"].waitForExistence(timeout: 5))
+        capture("03-home")
+    }
+
+    func testLargeTextCanStartQuietGame() {
+        start(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"])
+        XCTAssertTrue(app.buttons["New game"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Play today's daily"].isHittable)
+        capture("04-home-large")
+        press("New game")
+        let startButton = app.buttons["newGameStart"]
+        XCTAssertTrue(startButton.waitForExistence(timeout: 8))
+        XCTAssertTrue(startButton.isHittable)
+        capture("05-new-large")
+        let quiet = app.switches["Quiet mode"].firstMatch
+        for _ in 0..<4 where !quiet.isHittable { app.swipeUp() }
+        XCTAssertTrue(quiet.isHittable)
+        quiet.tap()
+        XCTAssertTrue(startButton.isHittable)
+        press("newGameStart")
+        XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["Quiet mode"].exists)
+        XCTAssertFalse(app.staticTexts["MISTAKES"].exists)
+        XCTAssertFalse(app.staticTexts["TIME"].exists)
+        capture("06-quiet")
+    }
+
+    func testRelaunchRestoresTheSameGame() {
+        app.launchEnvironment["LAGOONA_SAVE_TEST"] = UUID().uuidString
+        start()
+        press("Start Easy")
+        press("Hint")
+        let hint = app.buttons["Hint"]
+        XCTAssertEqual(hint.value as? String, "2 left")
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 8) || app.state == .runningBackgroundSuspended)
+        app.terminate()
+        app.launch()
+        press("Continue")
+        XCTAssertTrue(hint.waitForExistence(timeout: 10))
+        XCTAssertEqual(hint.value as? String, "2 left")
+        XCTAssertTrue(app.buttons["dockUndo"].isEnabled)
+        press("dockUndo")
+        XCTAssertFalse(app.buttons["dockUndo"].isEnabled)
+    }
+
+    func testDailyLinkPreservesRegularGame() {
+        // XCUIApplication.open launches the app anew. Use a real, isolated
+        // save directory so the assertion checks the cold link path.
+        app.launchEnvironment["LAGOONA_SAVE_TEST"] = UUID().uuidString
+        start()
+        press("Start Easy")
+        press("Hint")
+        let url = URL(string: "lagoona://daily/2026-10-01")!
+        XCUIDevice.shared.press(.home)
+        app.open(url)
+        XCTAssertTrue(app.staticTexts["Daily · Oct 1"].waitForExistence(timeout: 12))
+        press("Hint")
+        capture("07-daily")
+        app.navigationBars.buttons.firstMatch.tap()
+        app.tabBars.buttons["Play"].tap()
+        press("Continue")
+        XCTAssertTrue(app.staticTexts["Easy"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons["Hint"].value as? String, "2 left")
+        XCUIDevice.shared.press(.home)
+        app.open(url)
+        XCTAssertTrue(app.staticTexts["Daily · Oct 1"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.buttons["Hint"].value as? String, "2 left")
+    }
+
+    func testDailyResultAndStatsAgree() {
+        start(["-debugNearlySolvedDaily"])
+        press("Play today's daily")
+        press("Hint")
+        press("Hint")
+        XCTAssertTrue(app.buttons["Next puzzle"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts["Flawless"].exists)
+        capture("08-solved")
+        press("Share")
+        XCTAssertTrue(app.buttons["Share challenge link"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Share challenge link"].isHittable)
+        XCTAssertTrue(app.buttons["Share result card"].isHittable)
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+        capture("09-share")
+        press("Close sharing")
+        press("Home")
+        XCTAssertTrue(app.tabBars.buttons["Stats"].waitForExistence(timeout: 10))
+        app.tabBars.buttons["Stats"].tap()
+        XCTAssertTrue(app.staticTexts["1 solve"].waitForExistence(timeout: 5))
+        capture("10-stats")
+    }
+
+    func testLargeTextResultsKeepActionsAvailable() {
+        start(["-debugNearlySolved", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"])
+        press("Continue")
+        press("Hint")
+        press("Hint")
+        XCTAssertTrue(app.buttons["Next puzzle"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Next puzzle"].isHittable)
+        XCTAssertTrue(app.buttons["Home"].isHittable)
+        capture("11-results-large")
+        press("Home")
+        XCTAssertTrue(app.tabBars.buttons["Play"].waitForExistence(timeout: 10))
+    }
+
+    func testRegularResultToNextPuzzle() {
+        start(["-debugNearlySolved"])
+        press("Continue")
+        press("Hint")
+        press("Hint")
+        press("Next puzzle")
+        press("newGameStart")
+        XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 15))
+    }
+}

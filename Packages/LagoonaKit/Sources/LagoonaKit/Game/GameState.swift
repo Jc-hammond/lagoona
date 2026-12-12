@@ -12,10 +12,33 @@ public struct GameState: Codable, Equatable, Sendable {
         case playing, paused, won, lost
     }
 
+    struct CellDelta: Codable, Equatable, Sendable {
+        var index: Int
+        var value: Int
+        var notes: UInt16
+    }
+
     struct Snapshot: Codable, Equatable, Sendable {
-        var values: [Int]
-        var notes: [UInt16]
+        /// Compact delta representation for new moves: only cells whose value or notes changed.
+        var changes: [CellDelta]?
+        /// Legacy 1.0 full-board snapshot, kept so older saves decode seamlessly.
+        var values: [Int]?
+        var notes: [UInt16]?
         var cell: Int
+
+        init(changes: [CellDelta], cell: Int) {
+            self.changes = changes
+            self.values = nil
+            self.notes = nil
+            self.cell = cell
+        }
+
+        init(values: [Int], notes: [UInt16], cell: Int) {
+            self.changes = nil
+            self.values = values
+            self.notes = notes
+            self.cell = cell
+        }
     }
 
     public var id: UUID
@@ -92,7 +115,11 @@ extension GameState {
         s.chosenSolution = try c.decodeIfPresent(Board.self, forKey: .chosenSolution)
         let shapesOK = s.values.count == 81 && s.notes.count == 81 && (0..<81).contains(s.selected)
         let historyOK = s.history.allSatisfy { snap in
-            snap.values.count == 81 && snap.notes.count == 81 && (0..<81).contains(snap.cell)
+            guard (0..<81).contains(snap.cell) else { return false }
+            if let changes = snap.changes {
+                return changes.allSatisfy { (0..<81).contains($0.index) && (0...9).contains($0.value) }
+            }
+            return snap.values?.count == 81 && snap.notes?.count == 81
         }
         guard shapesOK, historyOK else {
             throw DecodingError.dataCorrupted(.init(codingPath: c.codingPath, debugDescription: "board arrays must hold 81 cells"))

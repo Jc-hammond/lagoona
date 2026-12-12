@@ -14,6 +14,7 @@ public struct GameRecord: Codable, Equatable, Sendable, Identifiable {
     public var finishedAt: Date
 
     public var usedHint: Bool { hintsUsed > 0 }
+    public var eligibleForBest: Bool { outcome == .solved && !usedHint }
     public var isFlawless: Bool { outcome == .solved && mistakes == 0 && !usedHint }
 }
 
@@ -28,7 +29,8 @@ public struct Stats: Equatable, Sendable {
     /// Mean of every solve, hints included.
     public var average: TimeInterval?
     /// Last 10 solve times, oldest first.
-    public var recentTimes: [TimeInterval] = []
+    public var recentSolves: [GameRecord] = []
+    public var recentTimes: [TimeInterval] { recentSolves.map(\.elapsed) }
 
     /// solved ÷ (solved + lost + abandoned); nil before any game ends.
     public var winRate: Double? {
@@ -48,11 +50,11 @@ public struct Stats: Equatable, Sendable {
         stats.abandoned = relevant.filter { $0.outcome == .abandoned }.count
         stats.flawless = solves.filter(\.isFlawless).count
         stats.dailiesSolved = solves.filter { $0.daily != nil }.count
-        stats.best = solves.filter { !$0.usedHint }.map(\.elapsed).min()
+        stats.best = solves.filter(\.eligibleForBest).map(\.elapsed).min()
         if !solves.isEmpty {
             stats.average = solves.map(\.elapsed).reduce(0, +) / Double(solves.count)
         }
-        stats.recentTimes = solves.suffix(10).map(\.elapsed)
+        stats.recentSolves = Array(solves.suffix(10))
         return stats
     }
 }

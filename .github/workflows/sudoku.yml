@@ -1,0 +1,58 @@
+name: Sudoku checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sudoku-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: xcode-27
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Select an iPhone on iOS 27
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          python3 - <<'PY'
+          import json, os, re, subprocess
+          devices = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))["devices"]
+          phones = [(int(runtime.rsplit("-", 1)[1]), d["name"] == "iPhone 17", d["udid"])
+                    for runtime, group in devices.items() if re.search(r"iOS-27-\d+$", runtime)
+                    for d in group if d["name"].startswith("iPhone")]
+          if not phones:
+              raise SystemExit("This runner needs an iOS 27 simulator.")
+          with open(os.environ["GITHUB_ENV"], "a") as env:
+              print("SIM_ID=" + max(phones)[2], file=env)
+          PY
+      - name: Build the release without signing
+        run: |
+          xcodebuild build -project Sudoku.xcodeproj -scheme Sudoku -configuration Release \
+            -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO
+      - name: Run rules, recovery and generation checks
+        working-directory: Packages/LagoonaKit
+        run: swift test
+      - name: Benchmark generation on a release build
+        working-directory: Packages/LagoonaKit
+        run: LAGOONA_BENCHMARK=1 swift test -c release --filter PerformanceTests
+      - name: Play the UI journeys
+        run: |
+          xcodebuild test -project Sudoku.xcodeproj -scheme Sudoku -destination "id=$SIM_ID" \
+            -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Journeys.xcresult"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: iPhone-journeys
+          path: ${{ runner.temp }}/Journeys.xcresult
+          retention-days: 7

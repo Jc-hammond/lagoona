@@ -60,7 +60,7 @@ struct RootView: View {
         .environment(\.palette, palette)
         .environment(router)
         .preferredColorScheme(forcedScheme)
-        .sheet(isPresented: $router.showNewGame) {
+        .sheet(isPresented: $router.showNewGame, onDismiss: router.didDismissPicker) {
             NewGameSheet(app: app)
                 .environment(\.palette, palette)
                 .environment(router)
@@ -68,10 +68,27 @@ struct RootView: View {
         }
         // While the New game sheet is up, the sheet shows this instead.
         .startConfirmation(router: router, app: app, active: !router.showNewGame)
+        .onOpenURL { router.receive($0) }
+        .alert("Daily challenge unavailable", isPresented: Binding(
+            get: { router.linkError != nil && app.settings.introSeen },
+            set: { if !$0 { router.linkError = nil } }
+        )) {
+            Button("OK") { router.linkError = nil }
+        } message: { Text(router.linkError ?? "") }
+        .safeAreaInset(edge: .top) {
+            if app.needsSaveRetry {
+                HStack {
+                    Text("Progress hasn’t been saved.").font(.callout)
+                    Spacer()
+                    Button("Retry") { app.flush() }
+                }
+                .padding().background(.regularMaterial)
+            }
+        }
         .fullScreenCover(isPresented: Binding(
             get: { !app.settings.introSeen },
             set: { _ in }
-        )) {
+        ), onDismiss: router.openIncomingDay) {
             IntroView { app.updateSettings { $0.introSeen = true } }.environment(\.palette, palette)
         }
     }

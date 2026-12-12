@@ -16,6 +16,10 @@ final class Router {
     var playPath: [Route] = []
     var dailyPath: [Route] = []
     var showNewGame = false
+    private var startAfterDismissal: Difficulty?
+    private var incomingDay: DayKey?
+    var linkError: String?
+    private var opening = false
     /// Set when a new game would replace one in progress; the root asks to confirm.
     var pendingStart: Difficulty?
     /// Set while a puzzle is being generated because none was ready.
@@ -43,31 +47,80 @@ final class Router {
     }
 
     private func start(_ difficulty: Difficulty) {
-        guard generating == nil else { return }
+        guard !opening else { return }
+        if showNewGame {
+            startAfterDismissal = difficulty
+            showNewGame = false
+            return
+        }
+        opening = true
         if !app.isReady(difficulty) { generating = difficulty }
         Task {
             await app.startGameWhenReady(difficulty)
-            generating = nil
-            await dismissNewGameSheet()
-            show(.regular, on: .play)
+            finishOpening(.regular, on: .play)
         }
     }
 
+    func didDismissPicker() {
+        let request = startAfterDismissal
+        startAfterDismissal = nil
+        if incomingDay != nil { openIncomingDay() }
+        else if let request { start(request) }
+    }
+
     func continueGame() {
+        guard !opening else { return }
         show(.regular, on: .play)
     }
 
-    func openDaily(_ day: DayKey, fromTab tab: AppTab) {
-        guard app.openDaily(day) != nil else { return }
-        show(.daily(day), on: tab == .daily ? .daily : .play)
+    func receive(_ url: URL) {
+        guard let day = DayKey(challengeURL: url) else {
+            linkError = "This link doesn’t contain a valid Lagoona date."
+            return
+        }
+        incomingDay = day
+        pendingStart = nil
+        if showNewGame {
+            showNewGame = false
+        } else {
+            openIncomingDay()
+        }
     }
 
-    /// Pushing while a sheet is still animating away can be dropped by SwiftUI, so close
-    /// the sheet and wait for it to finish first.
-    private func dismissNewGameSheet() async {
-        guard showNewGame else { return }
-        showNewGame = false
-        try? await Task.sleep(for: .milliseconds(450))
+    func openIncomingDay() {
+        guard !opening, app.settings.introSeen, let day = incomingDay else { return }
+        incomingDay = nil
+        guard app.isDailyAvailable(day) else {
+            linkError = day > app.today
+                ? "This puzzle opens on " + day.key + " in your time zone."
+                : "This date is before the first daily challenge."
+            return
+        }
+        openDaily(day, fromTab: .daily)
+    }
+
+    func openDaily(_ day: DayKey, fromTab tab: AppTab) {
+        guard !opening, app.isDailyAvailable(day) else { return }
+        opening = true
+        if app.cachedDailyPuzzle(for: day) == nil { generating = DailyChallenges.difficulty(for: day) }
+        Task {
+            await app.prepareDaily(for: day)
+            guard app.openDaily(day) != nil else {
+                generating = nil
+                opening = false
+                openIncomingDay()
+                return
+            }
+            finishOpening(.daily(day), on: tab == .daily ? .daily : .play)
+        }
+    }
+
+    private func finishOpening(_ route: Route, on tab: AppTab) {
+        generating = nil
+        opening = false
+        if incomingDay != nil { openIncomingDay(); return }
+        if tab == .daily { playPath = [] } else { dailyPath = [] }
+        show(route, on: tab)
     }
 
     /// Opens `route` as the only screen on `tab`'s stack. If the path already says so

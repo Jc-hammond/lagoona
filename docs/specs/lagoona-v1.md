@@ -3,6 +3,16 @@
 Status: ready-for-agent
 Design canvas: https://claude.ai/artifact/RyJzxAmXdaZc6fQ551fhsA (every screen, the motion boards and the design system; the game artboards are playable prototypes)
 
+## December 2026 updates
+
+These refinements supersede the earlier screen descriptions and interaction rules where they differ.
+
+- The skippable introduction includes a playable row and pencil marks. Home highlights Start Easy for a new player. The archive is always available from Daily, with no missed-day count on Home.
+- Quiet mode overrides the timer, immediate checks and mistake limit. It preserves the usual preferences. With checks delayed, all player digits stay editable, counts and progress reflect filled cells, notes follow every entry and completion cues wait until the board is full. The timer still records elapsed play.
+- Daily identity uses the Gregorian date in the device’s time zone. The daily share action offers a spoiler-free card or a date link. Recipients resume their own game. Replays never earn a new-best badge.
+- Keep Start visible while the new-game options scroll. Allow the Home controls to stack at larger text sizes.
+- A completed game and its record must recover together after interruption. Keep the legacy daily file until all destinations and the started-day index have been verified.
+
 ## Problem Statement
 
 Most Sudoku apps on iPhone feel like spreadsheets with ads: dense grids, harsh colours, interruptions, streak guilt and pay-walled hints. People who play Sudoku to unwind want something that is calm to look at, satisfying to touch, honest about difficulty and that never nags them. They also want a single fresh puzzle each day they can share with others, without accounts, logins or a network connection.

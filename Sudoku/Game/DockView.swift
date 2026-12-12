@@ -9,6 +9,9 @@ struct DockView: View {
     var layout: Layout = .row
 
     @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @State private var pressedDigit: Int?
 
     var body: some View {
         let counts = game.remainingCounts()
@@ -45,17 +48,18 @@ struct DockView: View {
 
     private func tools(columns: Int) -> some View {
         HStack(spacing: 6) {
-            tool("Undo", systemImage: "arrow.uturn.backward", badge: nil, isOn: false) { game.undo() }
-            tool("Erase", systemImage: "eraser", badge: nil, isOn: false) { game.erase() }
-            tool("Notes", systemImage: "pencil", badge: game.isNotesMode ? "ON" : "OFF", isOn: game.isNotesMode) { game.toggleNotesMode() }
+            tool("Undo", systemImage: "arrow.uturn.backward", badge: nil, isOn: false, enabled: game.canUndo) { game.undo() }
+                .accessibilityIdentifier("dockUndo")
+            tool("Erase", systemImage: "eraser", badge: nil, isOn: false, enabled: game.canErase) { game.erase() }
+            tool("Notes", systemImage: "pencil", badge: game.isNotesMode ? "ON" : "OFF", isOn: game.isNotesMode, enabled: game.status == .playing) { game.toggleNotesMode() }
                 .accessibilityValue(game.isNotesMode ? "On" : "Off")
                 .keyboardShortcut("n", modifiers: [])
-            tool("Hint", systemImage: "lightbulb", badge: "\(game.hintsLeft)", isOn: false) { game.hint() }
+            tool("Hint", systemImage: "lightbulb", badge: "\(game.hintsLeft)", isOn: false, enabled: game.canHint) { game.hint() }
                 .accessibilityValue("\(game.hintsLeft) left")
         }
     }
 
-    private func tool(_ title: String, systemImage: String, badge: String?, isOn: Bool, action: @escaping () -> Void) -> some View {
+    private func tool(_ title: String, systemImage: String, badge: String?, isOn: Bool, enabled: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 4) {
                 Image(systemName: systemImage)
@@ -77,14 +81,21 @@ struct DockView: View {
             .frame(maxWidth: .infinity, minHeight: 54)
             .foregroundStyle(isOn ? palette.onAccent : palette.ink)
             .background(isOn ? palette.accent : .clear, in: .rect(cornerRadius: 16))
+            .opacity(enabled ? 1 : 0.38)
             .contentShape(.rect)
         }
         .buttonStyle(PressScaleStyle())
+        .disabled(!enabled)
         .accessibilityLabel(title)
     }
 
     private func key(_ digit: Int, left: Int, active: Bool, height: CGFloat) -> some View {
-        let done = left <= 0
+        let done = left <= 0 && game.options.checksImmediately
+        let disabledForPlacement = done && !game.isNotesMode
+        let isPressed = pressedDigit == digit
+        let idleFill = reduceTransparency
+            ? palette.surface
+            : (palette.isDark ? Color.white.opacity(0.07) : Color.white.opacity(0.62))
         return VStack(spacing: 4) {
             Text("\(digit)")
                 .font(.digit(28))
@@ -97,27 +108,49 @@ struct DockView: View {
         }
         .foregroundStyle(active ? palette.onAccent : palette.ink)
         .frame(maxWidth: .infinity, minHeight: height)
-        .background(active ? palette.accent : palette.isDark ? Color.white.opacity(0.07) : Color.white.opacity(0.62), in: .rect(cornerRadius: 16))
+        .background(active ? palette.accent : idleFill, in: .rect(cornerRadius: 16))
+        .overlay {
+            if reduceTransparency && !active {
+                RoundedRectangle(cornerRadius: 16).strokeBorder(palette.cellLine, lineWidth: 1)
+            }
+        }
+        .scaleEffect(isPressed && !reduceMotion ? 1.12 : 1)
         .opacity(done ? 0.35 : 1)
+        .animation(reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.24, dampingFraction: 0.62), value: isPressed)
         .animation(.easeOut(duration: 0.26).delay(done ? 0.3 : 0), value: done)
-        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: left)
+        .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.8), value: left)
         .contentShape(.rect(cornerRadius: 16))
-        .onTapGesture { game.place(digit) }
-        .onLongPressGesture(minimumDuration: 0.35) { game.toggleNote(digit) }
+        .onTapGesture {
+            guard !disabledForPlacement else { return }
+            game.place(digit)
+        }
+        .onLongPressGesture(minimumDuration: 0.35, pressing: { pressing in
+            if !disabledForPlacement || game.isNotesMode {
+                pressedDigit = pressing ? digit : (pressedDigit == digit ? nil : pressedDigit)
+            }
+        }) {
+            game.toggleNote(digit)
+        }
         .accessibilityElement()
         .accessibilityLabel("\(digit)")
         .accessibilityValue(done ? "complete" : "\(left) left")
         .accessibilityAddTraits(.isButton)
-        .accessibilityAction { game.place(digit) }
+        .accessibilityAction {
+            guard !disabledForPlacement else { return }
+            game.place(digit)
+        }
         .accessibilityAction(named: "Toggle note") { game.toggleNote(digit) }
     }
 }
 
 /// Bulges slightly on press, like interactive glass.
 struct PressScaleStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 1.08 : 1)
-            .animation(.spring(response: 0.25, dampingFraction: 0.6), value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 1.08 : 1)
+            .opacity(configuration.isPressed && reduceMotion ? 0.75 : 1)
+            .animation(reduceMotion ? .easeOut(duration: 0.12) : .spring(response: 0.25, dampingFraction: 0.6), value: configuration.isPressed)
     }
 }

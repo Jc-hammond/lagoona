@@ -1,10 +1,11 @@
 import XCTest
 
 /// End-to-end wiring checks. Game rules are covered by LagoonaKit's tests.
+@MainActor
 final class SmokeTests: XCTestCase {
     private var app: XCUIApplication!
 
-    override func setUp() {
+    override func setUp() async throws {
         continueAfterFailure = false
         app = XCUIApplication()
         app.launchArguments = ["-uiTesting"]
