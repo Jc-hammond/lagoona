@@ -64,7 +64,8 @@ jobs:
           xcodebuild test -project Sudoku.xcodeproj -scheme Sudoku -destination "id=$PAD_ID" \
             -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Tablet.xcresult" \
             -only-testing:SudokuUITests/PlayerJourneyTests/testTryADigitAndPencilMark \
-            -only-testing:SudokuUITests/PlayerJourneyTests/testHomeThemesAndAboutLinks \
+            -only-testing:SudokuUITests/PlayerJourneyTests/testHomeThemesAndDarkAppearance \
+            -only-testing:SudokuUITests/PlayerJourneyTests/testAboutLinks \
             -only-testing:SudokuUITests/PlayerJourneyTests/testLargeTextCanStartQuietGame \
             -only-testing:SudokuUITests/PlayerJourneyTests/testMoreLevelsAndResumeKeepRegularAndDailySeparate
       - uses: actions/upload-artifact@v4

@@ -34,7 +34,7 @@ final class PlayerJourneyTests: XCTestCase {
         }
     }
 
-    func testHomeThemesAndAboutLinks() {
+    func testHomeThemesAndDarkAppearance() {
         start()
         for theme in ["Ink", "Paper", "Grape", "Night", "Lagoon"] {
             selectTab("Settings")
@@ -56,10 +56,17 @@ final class PlayerJourneyTests: XCTestCase {
         selectTab("Play")
         XCTAssertTrue(app.buttons["More levels"].waitForExistence(timeout: 5))
         capture("Home-dark")
+    }
+
+    func testAboutLinks() {
+        start()
         selectTab("Settings")
+        XCTAssertTrue(app.buttons["Lagoon theme"].waitForExistence(timeout: 5))
+        // Bring the last section of the lazy form into view before querying its links.
+        app.swipeUp()
         let all = app.descendants(matching: .any)
         let privacy = all["Privacy policy"].firstMatch
-        for _ in 0..<5 where !privacy.exists || !privacy.isHittable { app.swipeUp() }
+        for _ in 0..<2 where !privacy.exists || !privacy.isHittable { app.swipeUp() }
         for name in ["Support", "Send feedback", "Privacy policy"] {
             XCTAssertTrue(all[name].firstMatch.isHittable, "Missing \(name)")
         }
