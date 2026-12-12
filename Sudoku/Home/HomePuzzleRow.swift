@@ -1,3 +1,4 @@
+import LagoonaKit
 import SwiftUI
 
 /// The primary puzzle shares the Home screen's background and heading alignment.
