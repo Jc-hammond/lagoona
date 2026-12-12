@@ -1,20 +1,23 @@
 import LagoonaKit
 import SwiftUI
 
-/// The five gameplay switches. Used in the game's sheet and in Settings.
+/// Shared gameplay switches. Used in the game's sheet and in Settings.
 struct GameplayToggles: View {
     let app: AppModel
 
     var body: some View {
         let options = app.settings.options
+        toggle("Quiet mode", \.quietMode,
+               footer: "Hide the timer and check answers only when the grid is full. No mistake limit.")
         toggle("Highlight matching numbers", \.highlightMatching)
         toggle("Highlight row, column & box", \.highlightPeers)
         toggle("Auto-remove notes", \.autoRemoveNotes)
         toggle("Show mistakes instantly", \.instantMistakes,
-               footer: options.instantMistakes ? nil : "Wrong numbers show once the board is full.")
+               footer: options.checksImmediately ? nil : "Wrong numbers show once the board is full.",
+               forcedOff: options.quietMode)
         toggle("Three-mistake limit", \.mistakeLimit,
-               footer: options.instantMistakes ? nil : "Needs “Show mistakes instantly”.",
-               forcedOff: !options.instantMistakes)
+               footer: options.checksImmediately ? nil : "Needs “Show mistakes instantly”.",
+               forcedOff: !options.checksImmediately)
     }
 
     private func toggle(_ title: String, _ key: WritableKeyPath<GameOptions, Bool>, footer: String? = nil, forcedOff: Bool = false) -> some View {

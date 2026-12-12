@@ -6,7 +6,10 @@ struct IntroView: View {
     let onDone: () -> Void
 
     @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var page = 0
+    @State private var guess: Int?
+    @State private var notes: Set<Int> = []
 
     private struct Card {
         let kicker: String, title: String, body: String
@@ -18,7 +21,7 @@ struct IntroView: View {
         Card(kicker: "NOTES", title: "Pencil it in.",
              body: "Turn on Notes to jot down candidates, or long-press a number to note it without switching. Notes tidy themselves as you solve."),
         Card(kicker: "MISTAKES & HINTS", title: "Slip-ups happen.",
-             body: "A wrong number turns orange. Three mistakes ends the round, but you get one second chance. Stuck? Every game has three hints."),
+             body: "With the limit on, three mistakes end the round. You get one second chance and three hints. Try Quiet mode to check answers at the end."),
     ]
 
     var body: some View {
@@ -32,16 +35,19 @@ struct IntroView: View {
             .padding(.horizontal, 24)
             TabView(selection: $page) {
                 ForEach(cards.indices, id: \.self) { i in
-                    VStack(alignment: .leading, spacing: 12) {
-                        illustration(i)
-                            .frame(maxWidth: .infinity, minHeight: 340)
-                        Text(cards[i].kicker).labelFont().foregroundStyle(palette.accentText)
-                        Text(cards[i].title).displayFont(34).accessibilityAddTraits(.isHeader)
-                        Text(cards[i].body).font(.body.weight(.semibold)).foregroundStyle(palette.ink2)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 0)
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 12) {
+                            illustration(i)
+                                .frame(maxWidth: .infinity, minHeight: 275)
+                            Text(cards[i].kicker).labelFont().foregroundStyle(palette.accentText)
+                            Text(cards[i].title).displayFont(34).accessibilityAddTraits(.isHeader)
+                            Text(cards[i].body).font(.body.weight(.semibold)).foregroundStyle(palette.ink2)
+                            if i < 2 { practice(i) }
+                        }
+                        .padding(.horizontal, 24)
+                        .padding(.bottom, 10)
                     }
-                    .padding(.horizontal, 24)
+                    .scrollBounceBehavior(.basedOnSize)
                     .tag(i)
                 }
             }
@@ -53,11 +59,11 @@ struct IntroView: View {
                             .frame(width: i == page ? 26 : 8, height: 8)
                     }
                 }
-                .animation(.spring(response: 0.3, dampingFraction: 0.7), value: page)
+                .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.7), value: page)
                 .accessibilityElement().accessibilityLabel("Page \(page + 1) of \(cards.count)")
                 Spacer()
                 Button {
-                    if page < cards.count - 1 { withAnimation(.snappy) { page += 1 } } else { onDone() }
+                    if page < cards.count - 1 { withAnimation(reduceMotion ? nil : .snappy) { page += 1 } } else { onDone() }
                 } label: {
                     Text(page < cards.count - 1 ? "Next" : isReplay ? "Got it" : "Let's play")
                         .font(.headline).padding(.horizontal, 12)
@@ -71,6 +77,31 @@ struct IntroView: View {
         .background(palette.ground.ignoresSafeArea())
     }
 
+    private func practice(_ index: Int) -> some View {
+        let prompt = index == 1
+            ? (notes.isEmpty ? "Tap a digit to pencil it in." : "Tap a note again to remove it.")
+            : (guess == 2 ? "That’s it! Each digit appears once." : guess == nil ? "Which digit is missing?" : "That digit is already in the row. Try again.")
+        return VStack(alignment: .leading, spacing: 10) {
+            Text(prompt).font(.headline).accessibilityIdentifier("practicePrompt")
+            HStack(spacing: 10) {
+                ForEach([2, 4, 5, 7], id: \.self) { digit in
+                    let active = index == 0 ? guess == digit : notes.contains(digit)
+                    Button {
+                        if index == 0 { guess = digit }
+                        else if !notes.insert(digit).inserted { notes.remove(digit) }
+                    } label: {
+                        Text("\(digit)").font(.title3.bold()).frame(maxWidth: .infinity, minHeight: 48)
+                            .foregroundStyle(active ? palette.onAccent : palette.ink)
+                            .background(active ? palette.accent : palette.surface, in: .rect(cornerRadius: 14))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(index == 0 ? "Try \(digit)" : "Pencil \(digit)")
+                    .accessibilityAddTraits(active ? .isSelected : [])
+                }
+            }
+        }
+    }
+
     @ViewBuilder
     private func illustration(_ i: Int) -> some View {
         switch i {
@@ -80,11 +111,11 @@ struct IntroView: View {
                     .resizable().scaledToFit().frame(width: 176, height: 176)
                     .clipShape(.rect(cornerRadius: 40))
                     .shadow(color: palette.ink.opacity(0.28), radius: 25, y: 24)
-                    .phaseAnimator([false, true]) { v, up in v.offset(y: up ? -8 : 0).rotationEffect(.degrees(up ? 2 : -2)) } animation: { _ in .easeInOut(duration: 2) }
+                    .phaseAnimator(reduceMotion ? [false] : [false, true]) { v, up in v.offset(y: up ? -8 : 0).rotationEffect(.degrees(up ? 2 : -2)) } animation: { _ in .easeInOut(duration: 2) }
                 HStack(spacing: 1) {
                     ForEach(1...9, id: \.self) { d in
-                        Text("\(d)").font(.digit(16, weight: .semibold))
-                            .frame(width: 30, height: 30)
+                        Text(d == 2 && guess != 2 ? "?" : "\(d)").font(.digit(16, weight: .semibold))
+                            .frame(maxWidth: 30, minHeight: 30)
                             .background(d == 2 ? palette.accent : palette.surface)
                     }
                 }
@@ -92,7 +123,8 @@ struct IntroView: View {
                 .padding(2)
                 .background(palette.boxLine, in: .rect(cornerRadius: 10, style: .continuous))
             }
-            .accessibilityHidden(true)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(guess == 2 ? "Row complete" : "One, blank, three, four, five, six, seven, eight, nine")
         case 1:
             VStack(spacing: 14) {
                 Grid(horizontalSpacing: 2, verticalSpacing: 2) {
@@ -109,7 +141,7 @@ struct IntroView: View {
                                                 GridRow {
                                                     ForEach(1...3, id: \.self) { nc in
                                                         let n = nr * 3 + nc
-                                                        Text([2, 4, 5, 7].contains(n) ? "\(n)" : " ")
+                                                        Text(notes.contains(n) ? "\(n)" : " ")
                                                             .font(.digit(15, weight: .semibold))
                                                             .foregroundStyle(palette.ink2)
                                                             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -135,7 +167,8 @@ struct IntroView: View {
                     .padding(.horizontal, 14).frame(height: 30)
                     .foregroundStyle(palette.onAccent).background(palette.accent, in: .capsule)
             }
-            .accessibilityHidden(true)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(notes.isEmpty ? "Empty center cell" : "Notes " + notes.sorted().map(String.init).joined(separator: ", "))
         default:
             VStack(spacing: 22) {
                 HStack(spacing: 22) {

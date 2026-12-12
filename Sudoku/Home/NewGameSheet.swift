@@ -6,9 +6,10 @@ struct NewGameSheet: View {
 
     @Environment(Router.self) private var router
     @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var level: Difficulty = .medium
-    /// Measured content height, so the sheet hugs its content instead of going full screen.
-    @State private var contentHeight: CGFloat = 640
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private let descriptions: [Difficulty: String] = [
         .easy: "Warm-up · singles only",
@@ -26,27 +27,46 @@ struct NewGameSheet: View {
                 Button("Close", systemImage: "xmark") { router.showNewGame = false }
                     .labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle)
             }
-            VStack(spacing: 6) {
-                ForEach(Difficulty.allCases, id: \.self) { d in
-                    Button { withAnimation(.snappy) { level = d } } label: { row(d) }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(d == level ? [.isSelected] : [])
+            ScrollView {
+                VStack(spacing: 16) {
+                    VStack(spacing: 6) {
+                        ForEach(Difficulty.allCases, id: \.self) { d in
+                            Button { withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .snappy) { level = d } } label: { row(d) }
+                                .buttonStyle(.plain)
+                                .accessibilityAddTraits(d == level ? [.isSelected] : [])
+                        }
+                    }
+                    VStack(spacing: 0) {
+                        Toggle("Quiet mode", isOn: binding(\.quietMode))
+                            .padding(.vertical, 12)
+                            .accessibilityHint("Hides the timer and checks answers only when the board is full.")
+                        Divider()
+                        Toggle("Mistake limit", isOn: Binding(
+                            get: { app.settings.options.isMistakeLimitActive },
+                            set: { value in app.updateSettings { $0.options.mistakeLimit = value } }
+                        ))
+                            .padding(.vertical, 12)
+                            .disabled(!app.settings.options.checksImmediately)
+                        Divider()
+                        Toggle("Show timer", isOn: Binding(
+                            get: { app.settings.options.showsTimer },
+                            set: { value in app.updateSettings { $0.options.showTimer = value } }
+                        ))
+                        .padding(.vertical, 12)
+                        .disabled(app.settings.options.quietMode)
+                    }
+                    .font(.body.weight(.semibold))
+                    .tint(palette.accent)
+                    .padding(.horizontal, 16)
+                    .background(palette.surface, in: .rect(cornerRadius: 20))
+                    if app.settings.options.quietMode {
+                        Text("Quiet mode checks answers only when the grid is full.")
+                            .font(.footnote).foregroundStyle(palette.ink2)
+                    }
                 }
+                .padding(.vertical, 2)
             }
-            VStack(spacing: 0) {
-                Toggle("Mistake limit", isOn: Binding(
-                    get: { app.settings.options.isMistakeLimitActive },
-                    set: { value in app.updateSettings { $0.options.mistakeLimit = value } }
-                ))
-                    .padding(.vertical, 12)
-                    .disabled(!app.settings.options.instantMistakes)
-                Divider()
-                Toggle("Show timer", isOn: binding(\.showTimer)).padding(.vertical, 12)
-            }
-            .font(.body.weight(.semibold))
-            .tint(palette.accent)
-            .padding(.horizontal, 16)
-            .background(palette.surface, in: .rect(cornerRadius: 20))
+            .scrollBounceBehavior(.basedOnSize)
             Button { router.requestStart(level) } label: {
                 Text("Start \(level.name)").font(.headline).frame(maxWidth: .infinity)
             }
@@ -56,10 +76,7 @@ struct NewGameSheet: View {
         .padding(20)
         .padding(.top, 8)
         .foregroundStyle(palette.ink)
-        .fixedSize(horizontal: false, vertical: true)
-        .onGeometryChange(for: CGFloat.self, of: \.size.height) { contentHeight = $0 }
-        .frame(maxHeight: .infinity, alignment: .top)
-        .presentationDetents([.height(contentHeight)])
+        .presentationDetents(typeSize >= .xxLarge ? [.large] : [.height(710), .large])
         .startConfirmation(router: router, app: app, active: true)
         .presentationDragIndicator(.visible)
     }
@@ -86,9 +103,16 @@ struct NewGameSheet: View {
             .frame(width: 24, height: 24)
         }
         .padding(.horizontal, 14)
-        .frame(height: 58)
-        .background(on ? palette.surface : palette.surface.opacity(0.5), in: .rect(cornerRadius: 18))
-        .overlay { if on { RoundedRectangle(cornerRadius: 18).strokeBorder(palette.accent, lineWidth: 2) } }
+        .padding(.vertical, 8)
+        .frame(minHeight: 58)
+        .background(on || reduceTransparency ? palette.surface : palette.surface.opacity(0.5), in: .rect(cornerRadius: 18))
+        .overlay {
+            if on {
+                RoundedRectangle(cornerRadius: 18).strokeBorder(palette.accent, lineWidth: 2)
+            } else if reduceTransparency {
+                RoundedRectangle(cornerRadius: 18).strokeBorder(palette.cellLine, lineWidth: 1)
+            }
+        }
         .contentShape(.rect)
     }
 

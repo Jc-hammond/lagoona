@@ -11,7 +11,18 @@ struct LagoonaApp: App {
 
     init() {
         let arguments = ProcessInfo.processInfo.arguments
-        let store: Store = arguments.contains("-uiTesting") ? MemoryStore() : FileStore()
+        let store: Store
+        #if DEBUG
+        if arguments.contains("-uiTesting"),
+           let run = ProcessInfo.processInfo.environment["LAGOONA_SAVE_TEST"].flatMap(UUID.init(uuidString:)) {
+            let directory = FileManager.default.temporaryDirectory.appending(path: run.uuidString)
+            store = FileStore(directory: directory)
+        } else {
+            store = arguments.contains("-uiTesting") ? MemoryStore() : FileStore()
+        }
+        #else
+        store = FileStore()
+        #endif
         let app = AppModel(store: store)
         if arguments.contains("-skipIntro") { app.updateSettings { $0.introSeen = true } }
         #if DEBUG

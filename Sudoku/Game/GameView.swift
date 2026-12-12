@@ -6,14 +6,19 @@ struct GameView: View {
     let game: GameModel
     let app: AppModel
 
+    private enum ResultsDismissAction { case home, nextPuzzle }
+
     @Environment(\.palette) private var palette
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(Router.self) private var router
     @State private var showSettings = false
     @State private var showHowTo = false
     @State private var confirmRestart = false
     @State private var showResults = false
+    @State private var resultsDismissAction: ResultsDismissAction?
+    @State private var resultsTask: Task<Void, Never>?
     @State private var confetti = 0
     /// The game was already won when this screen opened: show its summary, not the keypad.
     @State private var openedSolved = false
@@ -59,8 +64,18 @@ struct GameView: View {
             game.setOnScreen(true)
             openedSolved = game.status == .won
         }
-        .onChange(of: game.status) { if game.status != .won { openedSolved = false } }
-        .onDisappear { game.setOnScreen(false) }
+        .onChange(of: game.status) {
+            if game.status != .won {
+                openedSolved = false
+                resultsTask?.cancel()
+                resultsTask = nil
+            }
+        }
+        .onDisappear {
+            resultsTask?.cancel()
+            resultsTask = nil
+            game.setOnScreen(false)
+        }
         .onKeyPress(phases: .down, action: handleKey)
         .background { undoShortcut }
         .onChange(of: game.feedbackSequence) {
@@ -68,8 +83,10 @@ struct GameView: View {
             Announcements.post(game.lastFeedback, game: game)
             if game.lastFeedback.contains(.solved) {
                 if !reduceMotion { confetti += 1 }
-                Task {
-                    try? await Task.sleep(for: .seconds(1.0))
+                resultsTask?.cancel()
+                resultsTask = Task {
+                    try? await Task.sleep(for: .seconds(reduceMotion ? 0.35 : 1.0))
+                    guard !Task.isCancelled, game.status == .won else { return }
                     showResults = app.lastResult?.puzzle.givens == game.puzzle.givens
                 }
             }
@@ -84,14 +101,37 @@ struct GameView: View {
         } message: {
             Text("The board, timer, mistakes and hints start over. Same puzzle.")
         }
-        .fullScreenCover(isPresented: $showResults) {
+        .fullScreenCover(isPresented: $showResults, onDismiss: handleResultsDismiss) {
             if let result = app.lastResult {
-                ResultsView(result: result, app: app) {
-                    showResults = false
-                    dismiss()
-                }
+                ResultsView(
+                    result: result,
+                    app: app,
+                    onHome: {
+                        resultsDismissAction = .home
+                        showResults = false
+                    },
+                    onNextPuzzle: {
+                        resultsDismissAction = .nextPuzzle
+                        showResults = false
+                    }
+                )
                 .navigationTransition(.zoom(sourceID: "board", in: zoom))
             }
+        }
+    }
+
+    private func handleResultsDismiss() {
+        let action = resultsDismissAction
+        resultsDismissAction = nil
+        switch action {
+        case .home:
+            dismiss()
+            router.goHome()
+        case .nextPuzzle:
+            dismiss()
+            router.nextPuzzle()
+        case nil:
+            break
         }
     }
 
@@ -136,12 +176,17 @@ struct GameView: View {
                     Text(game.canFillAllNotes ? "Pencils every candidate. Not a hint." : "Available on Hard and above")
                 }
                 .disabled(!game.canFillAllNotes || game.status != .playing)
+                Toggle("Quiet mode", isOn: Binding(
+                    get: { app.settings.options.quietMode },
+                    set: { value in app.updateSettings { $0.options.quietMode = value } }
+                ))
                 Button(
-                    app.settings.options.showTimer ? "Hide timer" : "Show timer",
-                    systemImage: app.settings.options.showTimer ? "eye.slash" : "eye"
+                    app.settings.options.showsTimer ? "Hide timer" : "Show timer",
+                    systemImage: app.settings.options.showsTimer ? "eye.slash" : "eye"
                 ) {
                     app.updateSettings { $0.options.showTimer.toggle() }
                 }
+                .disabled(app.settings.options.quietMode)
                 Button("How to play", systemImage: "questionmark.circle") { showHowTo = true }
                 Button("Game settings", systemImage: "slider.horizontal.3") { showSettings = true }
             } label: {
@@ -161,14 +206,14 @@ struct GameView: View {
                             Capsule()
                                 .fill(m < game.mistakes ? palette.error : palette.boxLine.opacity(0.6))
                                 .frame(width: 18, height: 6)
-                                .animation(.spring(response: 0.3, dampingFraction: 0.5), value: game.mistakes)
+                                .animation(reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.3, dampingFraction: 0.5), value: game.mistakes)
                         }
                     }
                     .frame(height: 20)
                     .accessibilityElement()
                     .accessibilityLabel("\(game.mistakes) of \(GameState.mistakeLimit) mistakes")
                 } else {
-                    Text(app.settings.options.instantMistakes ? "\(game.mistakes)" : "Hidden").font(.digit(17, weight: .semibold))
+                    Text(app.settings.options.checksImmediately ? "\(game.mistakes)" : "Hidden").font(.digit(17, weight: .semibold))
                 }
             }
             Spacer()
@@ -177,13 +222,17 @@ struct GameView: View {
                 Text("\(Int((game.progress * 100).rounded()))%")
                     .font(.digit(17, weight: .semibold))
                     .contentTransition(.numericText())
-                    .animation(.default, value: game.progress)
+                    .animation(reduceMotion ? nil : .default, value: game.progress)
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 3) {
                 Text("TIME").labelFont().foregroundStyle(palette.ink2)
-                if app.settings.options.showTimer {
-                    TimelineView(.periodic(from: .now, by: 1)) { _ in
+                if app.settings.options.showsTimer {
+                    if game.isTimerRunning {
+                        TimelineView(.periodic(from: .now, by: 1)) { _ in
+                            Text(formatElapsed(game.elapsed)).font(.digit(17, weight: .semibold))
+                        }
+                    } else {
                         Text(formatElapsed(game.elapsed)).font(.digit(17, weight: .semibold))
                     }
                 } else {
@@ -199,6 +248,7 @@ struct GameView: View {
     private var board: some View {
         BoardView(game: game, isInteractive: game.status == .playing)
             .blur(radius: game.status == .paused ? 14 : 0)
+            .accessibilityHidden(game.status == .paused)
             .animation(.easeOut(duration: 0.32), value: game.status)
             .overlay { ConfettiView(trigger: confetti).allowsHitTesting(false) }
             .matchedTransitionSource(id: "board", in: zoom)
@@ -225,7 +275,7 @@ struct GameView: View {
     private var pausedPanel: some View {
         VStack(spacing: 10) {
             Text("PAUSED").labelFont().foregroundStyle(palette.ink2)
-            if app.settings.options.showTimer {
+            if app.settings.options.showsTimer {
                 Text(formatElapsed(game.elapsed)).font(.digit(44, weight: .bold))
             }
             Text("The board is hidden so the clock stays honest.").font(.subheadline.weight(.semibold)).foregroundStyle(palette.ink2)

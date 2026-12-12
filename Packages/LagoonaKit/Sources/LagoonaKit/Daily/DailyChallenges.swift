@@ -57,7 +57,7 @@ public struct DayKey: Hashable, Codable, Comparable, Sendable, CustomStringConve
         guard parts.count == 3 else { return nil }
         guard (1...9999).contains(parts[0]), (1...12).contains(parts[1]), (1...31).contains(parts[2]) else { return nil }
         self.init(year: parts[0], month: parts[1], day: parts[2])
-        guard self.key == key, day <= daysInMonth else { return nil }
+        guard self.key == key, day <= firstOfMonth.daysInMonth else { return nil }
     }
 
     public var key: String { String(format: "%04d-%02d-%02d", year, month, day) }

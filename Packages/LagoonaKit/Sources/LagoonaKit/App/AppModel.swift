@@ -230,7 +230,10 @@ public final class AppModel {
     // MARK: - Lifecycle
 
     public func setAppActive(_ active: Bool) {
-        if active { refreshDay() }
+        if active {
+            refreshDay()
+            if needsSaveRetry { flush() }
+        }
         regularGame?.setAppActive(active)
         openDailyGame?.setAppActive(active)
         if !active { flush() }

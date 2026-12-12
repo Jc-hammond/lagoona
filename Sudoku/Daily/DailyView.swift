@@ -6,6 +6,7 @@ struct DailyView: View {
 
     @Environment(Router.self) private var router
     @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var month: DayKey?
 
     private var shownMonth: DayKey { month ?? app.today.firstOfMonth }
@@ -20,7 +21,7 @@ struct DailyView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(monthTitle).displayFont(20, weight: .semibold)
                             .contentTransition(.numericText())
-                        Text("\(solvedCount) of \(availableCount) solved")
+                        Text(counted(availableCount, "puzzle") + " available")
                             .font(.subheadline.weight(.bold)).foregroundStyle(palette.ink2)
                     }
                     Spacer()
@@ -66,7 +67,7 @@ struct DailyView: View {
     }
 
     private func step(_ months: Int) {
-        withAnimation(.snappy) { month = shownMonth.addingMonths(months) }
+        withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .snappy) { month = shownMonth.addingMonths(months) }
     }
 
     private var monthTitle: String {
@@ -75,7 +76,6 @@ struct DailyView: View {
 
     private var days: [DayKey] { (0..<shownMonth.daysInMonth).map { shownMonth.adding(days: $0) } }
     private var availableCount: Int { days.filter { app.isDailyAvailable($0) }.count }
-    private var solvedCount: Int { days.filter { app.dailyStatus($0) == .solved }.count }
 
     private var calendar: some View {
         let leading = shownMonth.weekday - 1
@@ -111,6 +111,11 @@ struct DailyView: View {
                 .frame(maxWidth: .infinity, minHeight: 42)
                 .background(fill, in: .rect(cornerRadius: 13))
                 .overlay {
+                    if status == .solved {
+                        Image(systemName: "checkmark").font(.system(size: 8, weight: .heavy))
+                            .foregroundStyle(text).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                            .padding(5).accessibilityHidden(true)
+                    }
                     if status == .started {
                         RoundedRectangle(cornerRadius: 13).strokeBorder(palette.boxLine, lineWidth: 1.5)
                         Circle().fill(palette.user).frame(width: 6, height: 6).frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 5)
@@ -154,12 +159,20 @@ struct DailyView: View {
     private var todayCard: some View {
         let today = app.today
         let status = app.dailyStatus(today)
+        let solve = app.dailySolve(today)
+        let subtitle: String = if let solve {
+            "Solved in \(formatElapsed(solve.elapsed)). See you tomorrow."
+        } else if status == .started {
+            "In progress · tap to continue"
+        } else {
+            "Same puzzle for everyone"
+        }
         return HStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("TODAY · \(today.date.formatted(Date.FormatStyle(timeZone: TimeZone(identifier: "UTC")!).weekday(.wide)).uppercased())")
                     .labelFont().foregroundStyle(palette.accent)
                 Text(DailyChallenges.difficulty(for: today).name).displayFont(28).foregroundStyle(.white)
-                Text(status == .solved ? "Solved. See you tomorrow." : "Same puzzle for everyone").font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.7))
+                Text(subtitle).font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.7))
             }
             Spacer()
             Button { router.openDaily(today, fromTab: .daily) } label: {
@@ -167,7 +180,7 @@ struct DailyView: View {
                     .frame(width: 64, height: 64)
             }
             .buttonStyle(.glassProminent).buttonBorderShape(.circle).tint(palette.accent).foregroundStyle(palette.onAccent)
-            .accessibilityLabel(status == .solved ? "Today's daily solved" : "Play today's challenge")
+            .accessibilityLabel(status == .solved ? "Today's daily solved" : status == .started ? "Continue today's challenge" : "Play today's challenge")
         }
         .padding(20)
         // The big date sits behind the button, never behind the text.

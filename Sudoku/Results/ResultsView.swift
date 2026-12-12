@@ -4,24 +4,27 @@ import SwiftUI
 struct ResultsView: View {
     let result: GameResult
     let app: AppModel
-    let onClose: () -> Void
+    let onHome: () -> Void
+    let onNextPuzzle: () -> Void
 
     @Environment(\.palette) private var palette
-    @Environment(Router.self) private var router
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.displayScale) private var displayScale
     @State private var shownTime: TimeInterval = 0
     @State private var wave = 0
+    @State private var shareImage: Image?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Button("Close", systemImage: "xmark") { onClose(); router.goHome() }
+                Button("Close", systemImage: "xmark") { onHome() }
                     .labelStyle(.iconOnly)
                     .buttonStyle(.glass)
                     .buttonBorderShape(.circle)
                     .controlSize(.large)
                 Spacer()
                 if result.isNewBest {
-                    Label("\(result.previousBest == nil ? "FIRST SOLVE" : "NEW BEST") · \(result.puzzle.difficulty.name.uppercased())", systemImage: "star.fill")
+                    Label("\(result.previousBest == nil ? "PERSONAL BEST" : "NEW BEST") · \(result.puzzle.difficulty.name.uppercased())", systemImage: "star.fill")
                         .font(.system(size: 12, weight: .heavy))
                         .labelStyle(BadgeLabelStyle(iconColor: palette.accent))
                         .padding(.horizontal, 14).frame(height: 32)
@@ -39,21 +42,45 @@ struct ResultsView: View {
                 .frame(maxWidth: .infinity)
             HStack(spacing: 10) {
                 tile("TIME", formatElapsed(shownTime), detail: deltaText, detailColor: palette.user)
-                tile("MISTAKES", "\(result.mistakes)", detail: result.mistakes == 0 ? "Flawless" : nil)
+                tile("MISTAKES", "\(result.mistakes)", detail: result.isFlawless ? "Flawless" : nil)
                 tile("HINTS", "\(result.hintsUsed)", detail: result.hintsUsed == 0 ? "None used" : nil)
             }
             Spacer(minLength: 0)
             VStack(spacing: 10) {
-                Button { onClose(); router.nextPuzzle() } label: {
+                Button { onNextPuzzle() } label: {
                     Text("Next puzzle").font(.headline).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.glassProminent).controlSize(.extraLarge).tint(palette.accent).foregroundStyle(palette.onAccent)
                 HStack(spacing: 10) {
-                    ShareLink(item: shareText) {
-                        Label("Share", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity)
+                    if let shareImage, result.daily != nil {
+                        Menu {
+                            ShareLink(item: result.shareText) {
+                                Label("Share challenge link", systemImage: "link")
+                            }
+                            ShareLink(item: shareImage, message: Text(result.shareText),
+                                      preview: SharePreview(shareHeadline, image: shareImage)) {
+                                Label("Share result card", systemImage: "photo")
+                            }
+                        } label: {
+                            Label("Share", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.glass).controlSize(.large)
+                    } else if let shareImage {
+                        ShareLink(
+                            item: shareImage,
+                            message: Text(result.shareText),
+                            preview: SharePreview(shareHeadline, image: shareImage)
+                        ) {
+                            Label("Share", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.glass).controlSize(.large)
+                    } else {
+                        ShareLink(item: result.shareText) {
+                            Label("Share", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.glass).controlSize(.large)
                     }
-                    .buttonStyle(.glass).controlSize(.large)
-                    Button { onClose(); router.goHome() } label: { Text("Home").frame(maxWidth: .infinity) }
+                    Button { onHome() } label: { Text("Home").frame(maxWidth: .infinity) }
                         .buttonStyle(.glass).controlSize(.large)
                 }
             }
@@ -65,31 +92,45 @@ struct ResultsView: View {
         .frame(maxWidth: .infinity)
         .background(palette.ground.ignoresSafeArea())
         .task {
+            shareImage = renderShareCard()
             wave += 1
+            if reduceMotion {
+                shownTime = result.elapsed
+                return
+            }
             // Count the time up from zero.
             let steps = 30
             for s in 1...steps {
                 try? await Task.sleep(for: .milliseconds(28))
+                guard !Task.isCancelled else { return }
                 withAnimation(.snappy) { shownTime = result.elapsed * Double(s) / Double(steps) }
             }
         }
     }
 
     private var kicker: String {
-        if let day = result.daily { return "DAILY · \(day.shortLabel.uppercased()) · \(result.puzzle.difficulty.name.uppercased())" }
+        if let day = result.daily { return (result.isReplay ? "REPLAY · " : "DAILY · ") + "\(day.shortLabel.uppercased()) · \(result.puzzle.difficulty.name.uppercased())" }
         return result.puzzle.difficulty.name.uppercased()
     }
 
     private var deltaText: String? {
-        guard let delta = result.deltaVsBest, result.hintsUsed == 0 else { return result.previousBest == nil ? "First solve" : nil }
+        if result.isReplay { return "Replay" }
+        guard let delta = result.deltaVsBest else { return nil }
         let sign = delta < 0 ? "−" : "+"
         return "\(sign)\(formatElapsed(abs(delta))) vs best"
     }
 
-    private var shareText: String {
-        var line = "Lagoona · \(result.puzzle.difficulty.name)"
-        if let day = result.daily { line = "Lagoona daily · \(day.shortLabel) · \(result.puzzle.difficulty.name)" }
-        return "\(line)\nSolved in \(formatElapsed(result.elapsed)) · \(counted(result.mistakes, "mistake")) · \(counted(result.hintsUsed, "hint"))"
+    private var shareHeadline: String {
+        if let day = result.daily { return "Lagoona daily · \(day.shortLabel) · \(result.puzzle.difficulty.name)" }
+        return "Lagoona · \(result.puzzle.difficulty.name)"
+    }
+
+    private func renderShareCard() -> Image? {
+        let card = ShareResultCard(result: result, kicker: kicker, palette: palette)
+        let renderer = ImageRenderer(content: card)
+        renderer.scale = max(2, displayScale)
+        guard let uiImage = renderer.uiImage else { return nil }
+        return Image(uiImage: uiImage)
     }
 
     private func tile(_ label: String, _ value: String, detail: String?, detailColor: Color? = nil) -> some View {
@@ -102,6 +143,83 @@ struct ResultsView: View {
         .padding(14)
         .background(palette.surface, in: .rect(cornerRadius: 18))
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Spoiler-free share card rendered to an image: shows the solved pattern without revealing any digits.
+private struct ShareResultCard: View {
+    let result: GameResult
+    let kicker: String
+    let palette: Palette
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack {
+                Text("Lagoona\(Text(".").foregroundStyle(palette.accent))")
+                    .font(.system(size: 26, weight: .bold, design: .rounded))
+                Spacer()
+                if result.isNewBest {
+                    Label(result.previousBest == nil ? "PERSONAL BEST" : "NEW BEST", systemImage: "star.fill")
+                        .font(.system(size: 11, weight: .heavy))
+                        .labelStyle(BadgeLabelStyle(iconColor: palette.accent))
+                        .padding(.horizontal, 12).frame(height: 28)
+                        .foregroundStyle(.white)
+                        .background(palette.ink, in: .capsule)
+                }
+            }
+            Text(kicker)
+                .font(.system(size: 11, weight: .heavy).width(.expanded))
+                .foregroundStyle(palette.accentText)
+
+            // Spoiler-free 9×9 pattern: givens vs. player-solved cells, with no digits.
+            VStack(spacing: 3) {
+                ForEach(0..<3, id: \.self) { br in
+                    HStack(spacing: 3) {
+                        ForEach(0..<3, id: \.self) { bc in
+                            VStack(spacing: 2) {
+                                ForEach(0..<3, id: \.self) { r in
+                                    HStack(spacing: 2) {
+                                        ForEach(0..<3, id: \.self) { c in
+                                            let index = (br * 3 + r) * 9 + bc * 3 + c
+                                            let isGiven = result.puzzle.givens[index] != 0
+                                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                                .fill(isGiven ? palette.peer : palette.accent.opacity(0.85))
+                                                .frame(width: 26, height: 26)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(10)
+            .background(palette.surface, in: .rect(cornerRadius: 18, style: .continuous))
+            .frame(maxWidth: .infinity)
+
+            HStack(spacing: 10) {
+                stat("TIME", formatElapsed(result.elapsed))
+                stat("MISTAKES", "\(result.mistakes)")
+                stat("HINTS", "\(result.hintsUsed)")
+            }
+        }
+        .padding(24)
+        .frame(width: 360)
+        .foregroundStyle(palette.ink)
+        .background(palette.ground)
+    }
+
+    private func stat(_ label: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(label)
+                .font(.system(size: 10, weight: .heavy).width(.expanded))
+                .foregroundStyle(palette.ink2)
+            Text(value)
+                .font(.digit(22, weight: .bold))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(palette.surface, in: .rect(cornerRadius: 14))
     }
 }
 

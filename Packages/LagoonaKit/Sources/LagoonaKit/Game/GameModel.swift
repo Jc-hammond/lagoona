@@ -99,7 +99,7 @@ public final class GameModel {
         var highlight = Highlight.none
         if i != sel {
             let sameUnit = Geometry.sees[sel * 81 + i]
-            if options.highlightMatching, value != 0, value == selectedValue, !isWrong(i) {
+            if options.highlightMatching, value != 0, value == selectedValue, !options.checksImmediately || !isWrong(i) {
                 highlight = .sameDigit
             } else if options.highlightPeers, sameUnit {
                 highlight = .peer
@@ -110,13 +110,13 @@ public final class GameModel {
             value: value,
             isGiven: isGiven(i),
             notes: Mask.digits(state.notes[i]),
-            isWrongVisible: isWrong(i) && (options.instantMistakes || isBoardFull),
+            isWrongVisible: isWrong(i) && (options.checksImmediately || isBoardFull),
             isSelected: i == sel,
             highlight: highlight
         )
     }
 
-    /// How many of `digit` still need placing (wrong placements don't count).
+    /// Delayed checking counts all entries so the keypad never grades a guess.
     public func remaining(_ digit: Int) -> Int {
         remainingCounts()[digit]
     }
@@ -124,15 +124,19 @@ public final class GameModel {
     /// Remaining count for every digit in one pass; index 0 is unused.
     public func remainingCounts() -> [Int] {
         var counts = Array(repeating: 9, count: 10)
-        for i in 0..<81 where state.values[i] != 0 && isCorrect(i) { counts[state.values[i]] -= 1 }
+        for i in 0..<81 where state.values[i] != 0 && (!options.checksImmediately || isCorrect(i)) {
+            let digit = state.values[i]
+            counts[digit] = max(0, counts[digit] - 1)
+        }
         return counts
     }
 
-    /// Share of the empty cells filled correctly, 0–1.
+    /// In delayed mode, progress measures filled cells regardless of correctness.
     public var progress: Double {
         let open = (0..<81).filter { !isGiven($0) }
         guard !open.isEmpty else { return 1 }
-        return Double(open.filter(isCorrect).count) / Double(open.count)
+        let filled = open.filter { options.checksImmediately ? isCorrect($0) : state.values[$0] != 0 }
+        return Double(filled.count) / Double(open.count)
     }
 
     // MARK: - Intents
@@ -175,22 +179,20 @@ public final class GameModel {
             state.values[i] = digit
             state.notes[i] = 0
 
+            if !options.checksImmediately {
+                return [.placed(cell: i)] + afterPlacement(i)
+            }
             guard isCorrect(i) else {
                 var events: [Feedback] = []
-                if options.instantMistakes {
-                    state.mistakes += 1
-                    events.append(.mistake(cell: i))
-                    if options.isMistakeLimitActive, state.mistakes >= GameState.mistakeLimit {
-                        finish(.lost)
-                        events.append(.lost)
-                    }
-                } else {
-                    events.append(.placed(cell: i))
-                    events += revealIfFull()
+                state.mistakes += 1
+                events.append(.mistake(cell: i))
+                if options.isMistakeLimitActive, state.mistakes >= GameState.mistakeLimit {
+                    finish(.lost)
+                    events.append(.lost)
                 }
                 return events
             }
-            return [.placed(cell: i)] + afterCorrectPlacement(i)
+            return [.placed(cell: i)] + afterPlacement(i)
         }
         emit(events)
     }
@@ -234,9 +236,12 @@ public final class GameModel {
     public func hint() {
         guard isPlayable, state.hintsLeft > 0 else { return }
         let sel = state.selected
-        let target = (!isGiven(sel) && !isCorrect(sel))
-            ? sel
-            : (0..<81).first { !isGiven($0) && !isCorrect($0) }
+        let target: Int?
+        if !options.checksImmediately && !isBoardFull {
+            target = state.values[sel] == 0 ? sel : state.values.firstIndex(of: 0)
+        } else {
+            target = (!isGiven(sel) && !isCorrect(sel)) ? sel : (0..<81).first { !isGiven($0) && !isCorrect($0) }
+        }
         guard let i = target else { return }
         let events = recordingHistory(cell: i) { () -> [Feedback] in
             state.values[i] = state.solution[i]
@@ -244,7 +249,7 @@ public final class GameModel {
             state.hintsLeft -= 1
             state.usedHint = true
             state.selected = i
-            return [.hint(cell: i)] + afterCorrectPlacement(i)
+            return [.hint(cell: i)] + afterPlacement(i)
         }
         emit(events)
     }
@@ -274,7 +279,7 @@ public final class GameModel {
     /// Same puzzle, everything else from scratch.
     public func restart() {
         onWillRestart?(state)
-        let fresh = GameState(puzzle: state.puzzle, kind: state.kind, id: state.id)
+        let fresh = GameState(puzzle: state.puzzle, kind: state.kind)
         state = fresh
         runningSince = nil
         syncTimer()
@@ -333,7 +338,7 @@ public final class GameModel {
     private var isPlayable: Bool { state.status == .playing }
 
     private func canEdit(_ i: Int) -> Bool {
-        isPlayable && !isGiven(i) && !isCorrect(i)
+        isPlayable && !isGiven(i) && (!options.checksImmediately || !isCorrect(i))
     }
 
     private func distance(_ a: Int, _ b: Int) -> Int {
@@ -354,13 +359,19 @@ public final class GameModel {
         return result
     }
 
-    private func afterCorrectPlacement(_ i: Int) -> [Feedback] {
+    private func afterPlacement(_ i: Int) -> [Feedback] {
         var events: [Feedback] = []
         let digit = state.values[i]
         if options.autoRemoveNotes {
             let cleared = Geometry.peers[i].filter { state.notes[$0] & Mask.bit(digit) != 0 }.sorted()
             for c in cleared { state.notes[c] &= ~Mask.bit(digit) }
             if !cleared.isEmpty { events.append(.notesCleared(cells: cleared)) }
+        }
+        // Note cleanup follows the entered digit, equally for right and wrong entries.
+        // Unit celebrations and completion haptics would give the answer away.
+        if !options.checksImmediately && !isBoardFull { return events }
+        if !options.checksImmediately && !(0..<81).allSatisfy(isCorrect) {
+            return events + revealIfFull()
         }
         let units = Geometry.units.filter { $0.contains(i) && $0.allSatisfy(isCorrect) }
         if !units.isEmpty {
@@ -379,7 +390,7 @@ public final class GameModel {
     }
 
     private func revealIfFull() -> [Feedback] {
-        guard !options.instantMistakes, isBoardFull else { return [] }
+        guard !options.checksImmediately, isBoardFull else { return [] }
         let wrong = (0..<81).filter(isWrong)
         return wrong.isEmpty ? [] : [.mistakesRevealed(cells: wrong)]
     }

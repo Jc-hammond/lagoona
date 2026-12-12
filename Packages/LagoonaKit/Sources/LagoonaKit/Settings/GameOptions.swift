@@ -7,6 +7,10 @@ public struct GameOptions: Codable, Equatable, Sendable {
     /// Only takes effect while `instantMistakes` is on.
     public var mistakeLimit: Bool
     public var showTimer: Bool
+    /// A reversible override. The normal play preferences remain intact.
+    public var quietMode: Bool
+    public var showsTimer: Bool { !quietMode && showTimer }
+    public var checksImmediately: Bool { !quietMode && instantMistakes }
 
     public init(
         highlightMatching: Bool = true,
@@ -14,7 +18,8 @@ public struct GameOptions: Codable, Equatable, Sendable {
         autoRemoveNotes: Bool = true,
         instantMistakes: Bool = true,
         mistakeLimit: Bool = true,
-        showTimer: Bool = true
+        showTimer: Bool = true,
+        quietMode: Bool = false
     ) {
         self.highlightMatching = highlightMatching
         self.highlightPeers = highlightPeers
@@ -22,9 +27,10 @@ public struct GameOptions: Codable, Equatable, Sendable {
         self.instantMistakes = instantMistakes
         self.mistakeLimit = mistakeLimit
         self.showTimer = showTimer
+        self.quietMode = quietMode
     }
 
-    public var isMistakeLimitActive: Bool { instantMistakes && mistakeLimit }
+    public var isMistakeLimitActive: Bool { checksImmediately && mistakeLimit }
 }
 
 extension GameOptions {
@@ -37,7 +43,8 @@ extension GameOptions {
             autoRemoveNotes: try c.decode(.autoRemoveNotes, default: d.autoRemoveNotes),
             instantMistakes: try c.decode(.instantMistakes, default: d.instantMistakes),
             mistakeLimit: try c.decode(.mistakeLimit, default: d.mistakeLimit),
-            showTimer: try c.decode(.showTimer, default: d.showTimer)
+            showTimer: try c.decode(.showTimer, default: d.showTimer),
+            quietMode: try c.decode(.quietMode, default: false)
         )
     }
 }

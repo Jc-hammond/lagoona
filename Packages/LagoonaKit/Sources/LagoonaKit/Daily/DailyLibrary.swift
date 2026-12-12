@@ -52,7 +52,7 @@ final class DailyLibrary {
         guard needsRetry else { return }
         needsRetry = !store.save(started.sorted(), for: .startedDailies) ||
             !store.save(puzzles, for: .releasedDailies)
-        if !legacy.isEmpty { migrate() }
+        if store.data(for: .dailyGames) != nil { migrate() }
     }
 
     func saved(_ day: DayKey) -> GameState? {
