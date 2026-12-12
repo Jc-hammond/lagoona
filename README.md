@@ -2,6 +2,10 @@
 
 Lagoona is a calm, native Sudoku game for iPhone and iPad, built in SwiftUI with Liquid Glass. It has five difficulty levels (Easy, Medium, Hard, Expert and Master). Puzzles are generated on the device from a seeded generator, which keeps only puzzles with exactly one solution, and a human-technique grader decides their difficulty. Each calendar day has a daily challenge that is the same for every player and works offline. A month calendar lets you play any past daily. You also get notes, unlimited undo, three hints per game, an optional three-mistake limit with one second chance, and a Stats tab with best and average times, win rate, flawless solves and a chart of your last ten times. There are five themes (Lagoon, Ink, Paper, Grape and Night). The app has no accounts, ads or network code. Everything is saved locally on the device.
 
+New players can try a digit and a pencil mark, skip the lesson, or start Easy from Home. Quiet mode hides the timer, disables the mistake limit and waits until the grid is full to check answers. Turning Quiet off restores the previous preferences.
+
+From a daily result, choose **Share → Share challenge link** to send the date, score and a link such as `lagoona://daily/2026-10-01`. The recipient needs Lagoona installed. If a messaging app leaves the link as plain text, use the date in the Daily calendar. A future puzzle unlocks on the recipient’s local day. Sharing never includes moves or a solution. Only the first completion counts toward Stats.
+
 <p align="center">
   <img width="250" src="docs/images/01-play.jpg" alt="Playing a Hard puzzle">
   <img width="250" src="docs/images/02-daily.jpg" alt="Daily challenge calendar">
@@ -31,7 +35,7 @@ The code has two layers. One is a UI-free local Swift package (`LagoonaKit`) tha
 | --- | --- |
 | `Engine/` | Pure, deterministic puzzle logic. `SeededGenerator` is the RNG, so a seed gives the same puzzle on every device. `PuzzleEngine` fills a grid and removes clues while `Solver` confirms the solution is still unique. `Grader` rates each puzzle by the hardest human technique it needs: singles, then pairs, triples and pointing/claiming, then X-Wing, Swordfish and XY-Wing, then beyond. |
 | `Game/` | `GameModel` is an `@Observable` object that owns one game session. It handles placing digits, notes, erase, undo, hints, "fill in all notes", mistakes and second chance, pause and the timer. It sends `Feedback` events (placed, mistake, units completed, solved and others) that the views map to animations and haptics. `GameState` is the Codable snapshot of a game. `Clock` lets tests inject the time. |
-| `App/` | `AppModel` is the single app-level object that views and tests both use. It owns the regular game, the open daily, finished-game records and settings. `PuzzleSupply` keeps a small persisted queue of ready puzzles per difficulty and refills it off the main thread, so new games start instantly. |
+| `App/` | `AppModel` is the single app-level object that views and tests both use. It owns the regular game, the open daily, finished-game records and settings. `DailyLibrary` manages the archive and previews. `SaveCoordinator` handles delayed writes, retries and completion recovery. `PuzzleSupply` keeps a small persisted queue of ready puzzles per difficulty and refills it off the main thread, so new games start instantly. |
 | `Daily/` | `DailyChallenges` maps a date to a puzzle. The weekday sets the difficulty and a hash of the date sets the seed. |
 | `Stats/` | Pure aggregation over finished-game records: solved, lost and abandoned counts, win rate, best time (excluding hinted solves), average time, flawless solves, dailies solved and recent times. |
 | `Settings/` | `AppSettings` and `GameOptions` hold the theme, appearance, haptics and gameplay toggles. |
@@ -41,7 +45,7 @@ The code has two layers. One is a UI-free local Swift package (`LagoonaKit`) tha
 
 **Data flow:** a view calls an intent on `GameModel` (for example `place(_:)` or `undo()`). The model updates its `GameState`, sends a `Feedback` event and notifies `AppModel`. `AppModel` schedules a debounced save, records finished games for stats and flushes pending saves when the app goes inactive. SwiftUI re-renders through Observation.
 
-**Persistence:** each value is saved as a versioned JSON file in Application Support (`Lagoona/`). Writes are atomic and use file protection. Saved data includes the regular game, each daily game, the list of started dailies, the released daily puzzles, records, settings and the puzzle queues. A daily puzzle is stored the first time it is opened, so later engine changes can't alter it. A file that won't decode is kept aside instead of being overwritten.
+**Persistence:** each value is saved as a versioned JSON file in Application Support (`Lagoona/`). Writes are atomic and use file protection. Saved data includes the regular game, each daily game, the list of started dailies, the released daily puzzles, records, settings and the puzzle queues. A daily puzzle is stored the first time it is opened, so later engine changes can't alter it. A file that won't decode is kept aside. During migration, the legacy daily file stays in place until each new save and its index can be read back. A win writes its board and record history to a recovery file before updating either destination. The next launch replays a pending finish safely. If a write fails, the app offers Retry.
 
 ## Project layout
 
@@ -90,6 +94,16 @@ xcodebuild test \
 ```
 
 The UI smoke tests (`SudokuUITests`) run from Xcode with the **Sudoku** scheme (⌘U).
+
+The UI journeys cover disk-backed relaunch, daily links, Quiet mode at accessibility sizes and both result paths. They save screenshots as XCTest attachments. Use a dedicated simulator for UI tests.
+
+The [Sudoku checks workflow](.github/workflows/sudoku.yml) runs the unsigned release build, package tests, benchmark and UI journeys on pull requests and pushes to main. You can also start it manually. To compare generation time on the same Mac, use a release build on macOS 27 or later.
+
+```sh
+LAGOONA_BENCHMARK=1 swift test --package-path Packages/LagoonaKit -c release --filter PerformanceTests
+```
+
+The benchmark reports the median and slowest of ten fixed seeds per difficulty. The standard tests freeze the first week of daily boards. Use `LAGOONA_SLOW_TESTS=1` for 1,000 generation samples per difficulty.
 
 ## License
 

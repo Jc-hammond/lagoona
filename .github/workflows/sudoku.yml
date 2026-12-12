@@ -1,0 +1,68 @@
+name: Sudoku checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sudoku-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: macos-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Select Xcode and an available iPhone
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, pathlib, re, subprocess
+          apps = pathlib.Path("/Applications").glob("Xcode*.app")
+          for app in sorted(apps, key=lambda p: [int(v) for v in re.findall(r"\d+", p.name)], reverse=True):
+              os.environ["DEVELOPER_DIR"] = str(app / "Contents/Developer")
+              sdk = subprocess.check_output(["xcrun", "--sdk", "iphonesimulator", "--show-sdk-version"], text=True)
+              if int(sdk.split(".")[0]) < 27:
+                  continue
+              devices = json.loads(subprocess.check_output(["xcrun","simctl","list","devices","available","-j"]))["devices"]
+              phones = [d for runtime, group in devices.items() if re.search(r"iOS-27-\d+$", runtime)
+                        for d in group if d["name"].startswith("iPhone")]
+              if phones:
+                  with open(os.environ["GITHUB_ENV"], "a") as env:
+                      print("DEVELOPER_DIR=" + os.environ["DEVELOPER_DIR"], file=env)
+                      print("SIM_ID=" + phones[0]["udid"], file=env)
+                  break
+          else:
+              raise SystemExit("This runner needs Xcode 27 and an iOS 27 simulator.")
+          PY
+      - name: Build the release without signing
+        run: |
+          xcodebuild build -project Sudoku.xcodeproj -scheme Sudoku -configuration Release \
+            -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO
+      - name: Run rules, recovery and generation checks
+        working-directory: Packages/LagoonaKit
+        run: |
+          xcodebuild test -scheme LagoonaKit -destination "id=$SIM_ID" -parallel-testing-enabled NO
+      - name: Benchmark generation on a release build
+        working-directory: Packages/LagoonaKit
+        run: |
+          TEST_RUNNER_LAGOONA_BENCHMARK=1 xcodebuild test -scheme LagoonaKit -configuration Release \
+            -destination "id=$SIM_ID" -only-testing:LagoonaKitTests/PerformanceTests -parallel-testing-enabled NO
+      - name: Play the UI journeys
+        run: |
+          xcodebuild test -project Sudoku.xcodeproj -scheme Sudoku -destination "id=$SIM_ID" \
+            -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Journeys.xcresult"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: iPhone-journeys
+          path: ${{ runner.temp }}/Journeys.xcresult
+          retention-days: 7

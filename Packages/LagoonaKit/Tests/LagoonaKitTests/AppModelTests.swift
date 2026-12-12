@@ -166,9 +166,20 @@ struct DailyTests {
 
     /// Frozen: if this fails, released dailies would change for players. Never update casually.
     @Test func dailyPuzzlesAreFrozen() {
-        let puzzle = DailyChallenges.generate(for: DayKey(year: 2026, month: 10, day: 1))
-        #expect(puzzle.givens.string == goldenDaily20261001)
-        #expect(DailyChallenges.generate(for: DayKey(year: 2026, month: 10, day: 1)) == puzzle)
+        // A complete week exercises every weekday and daily difficulty.
+        let week = [
+            goldenDaily20261001,
+            "000201500000000609802009047004007001000020000700100400610400902409000000008903000",
+            "008004000900086003000000580300090700580703049009020006073000000800630004000100900",
+            "000690000060000340007300600605000900302509807001000403008006200053000080000052000",
+            "218095000796040080040670010029100006000080000800006190080062030030050928000810467",
+            "070900000509700423208030000785006140100090006096100782000010308821003905000008010",
+            "006020745008000063000706000025630000004209500000014320000803000560000900841050600",
+        ]
+        for (offset, expected) in week.enumerated() {
+            let date = DayKey(year: 2026, month: 10, day: 1).adding(days: offset)
+            #expect(DailyChallenges.generate(for: date).givens.string == expected, "Changed puzzle for \(date)")
+        }
     }
 
     @Test func releasedDailyIsReusedEvenIfGenerationChanges() {
