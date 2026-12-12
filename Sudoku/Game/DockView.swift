@@ -1,7 +1,7 @@
 import LagoonaKit
 import SwiftUI
 
-/// The glass control dock: tools plus number keys. On iPad landscape the keys form a 3×3 pad.
+/// Puzzle tools and number keys. On iPad landscape the keys form a 3×3 pad.
 struct DockView: View {
     enum Layout { case row, pad }
 
@@ -41,7 +41,7 @@ struct DockView: View {
                 }
             }
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, 4)
         .padding(.top, 12)
         .padding(.bottom, 16)
     }
@@ -93,9 +93,6 @@ struct DockView: View {
         let done = left <= 0 && game.options.checksImmediately
         let disabledForPlacement = done && !game.isNotesMode
         let isPressed = pressedDigit == digit
-        let idleFill = reduceTransparency
-            ? palette.surface
-            : (palette.isDark ? Color.white.opacity(0.07) : Color.white.opacity(0.62))
         return VStack(spacing: 4) {
             Text("\(digit)")
                 .font(.digit(28))
@@ -108,7 +105,7 @@ struct DockView: View {
         }
         .foregroundStyle(active ? palette.onAccent : palette.ink)
         .frame(maxWidth: .infinity, minHeight: height)
-        .background(active ? palette.accent : idleFill, in: .rect(cornerRadius: 16))
+        .background(active ? palette.accent : palette.surface, in: .rect(cornerRadius: 16))
         .overlay {
             if reduceTransparency && !active {
                 RoundedRectangle(cornerRadius: 16).strokeBorder(palette.cellLine, lineWidth: 1)

@@ -23,7 +23,7 @@ struct ResultsView: View {
             actions
         }
         .foregroundStyle(palette.ink)
-        .padding(.horizontal, 24)
+        .padding(.horizontal, 20)
         .padding(.vertical, 12)
         .frame(maxWidth: 560)
         .frame(maxWidth: .infinity)
@@ -79,35 +79,19 @@ struct ResultsView: View {
 
     private var summary: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Button("Close", systemImage: "xmark") { onHome() }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.glass)
-                    .buttonBorderShape(.circle)
-                    .controlSize(.large)
-                Spacer()
-                if result.isNewBest {
-                    Label("\(result.previousBest == nil ? "PERSONAL BEST" : "NEW BEST") · \(result.puzzle.difficulty.name.uppercased())", systemImage: "star.fill")
-                        .font(.system(size: 12, weight: .heavy))
-                        .labelStyle(BadgeLabelStyle(iconColor: palette.accent))
-                        .padding(.horizontal, 14).frame(height: 32)
-                        .foregroundStyle(.white)
-                        .background(palette.ink, in: .capsule)
-                }
-            }
-            VStack(alignment: .leading, spacing: 4) {
-                Text(kicker).labelFont().foregroundStyle(palette.accentText)
-                Text("Solved\(Text(".").foregroundStyle(palette.accent))")
-                    .displayFont(56).lineLimit(1).minimumScaleFactor(0.6)
-                    .accessibilityAddTraits(.isHeader)
+            CoastHeader(scene: .solved, theme: app.settings.theme, subtitle: resultSubtitle, close: onHome)
+            if result.isNewBest {
+                Label(result.previousBest == nil ? "Personal best" : "New best", systemImage: "star.fill")
+                    .font(.headline).foregroundStyle(palette.accentText)
             }
             MiniBoard(values: result.puzzle.solution.cells, givens: result.puzzle.givens, waveTrigger: wave)
+                .frame(maxWidth: 320)
                 .frame(maxWidth: .infinity)
             let layout = typeSize >= .xxLarge ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
             layout {
-                tile("TIME", formatElapsed(result.elapsed), detail: deltaText, detailColor: palette.user)
-                tile("MISTAKES", "\(result.mistakes)", detail: result.isFlawless ? "Flawless" : nil)
-                tile("HINTS", "\(result.hintsUsed)", detail: result.hintsUsed == 0 ? "None used" : nil)
+                metric("Time", formatElapsed(result.elapsed), detail: deltaText, detailColor: palette.user)
+                metric("Mistakes", "\(result.mistakes)", detail: result.isFlawless ? "Flawless" : nil)
+                metric("Hints", "\(result.hintsUsed)", detail: result.hintsUsed == 0 ? "None used" : nil)
             }
         }
     }
@@ -146,6 +130,13 @@ struct ResultsView: View {
         }
     }
 
+    private var resultSubtitle: String {
+        let level = result.puzzle.difficulty.name
+        guard let day = result.daily else { return level }
+        let kind = result.isReplay ? "Replay" : "Daily Sudoku"
+        return "\(kind) · \(day.shortLabel) · \(level)"
+    }
+
     private var kicker: String {
         if let day = result.daily { return (result.isReplay ? "REPLAY · " : "DAILY · ") + "\(day.shortLabel.uppercased()) · \(result.puzzle.difficulty.name.uppercased())" }
         return result.puzzle.difficulty.name.uppercased()
@@ -171,15 +162,14 @@ struct ResultsView: View {
         return Image(uiImage: uiImage)
     }
 
-    private func tile(_ label: String, _ value: String, detail: String?, detailColor: Color? = nil) -> some View {
+    private func metric(_ label: String, _ value: String, detail: String?, detailColor: Color? = nil) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(label).labelFont().foregroundStyle(palette.ink2)
-            Text(value).font(.digit(24, weight: .semibold)).contentTransition(.numericText())
+            Text(label).font(.subheadline.weight(.semibold)).foregroundStyle(palette.ink2)
+            Text(value).displayFont(24).monospacedDigit().contentTransition(.numericText())
             Text(detail ?? " ").font(.caption.weight(.bold)).foregroundStyle(detailColor ?? palette.ink2)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
-        .background(palette.surface, in: .rect(cornerRadius: 18))
+        .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
     }
 }

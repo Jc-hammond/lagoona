@@ -23,6 +23,77 @@ final class PlayerJourneyTests: XCTestCase {
         button.tap()
     }
 
+    private func selectTab(_ title: String) {
+        let tab = app.tabBars.buttons[title].firstMatch
+        if tab.exists {
+            tab.tap()
+        } else {
+            let item = app.descendants(matching: .any)[title].firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout: 5))
+            item.tap()
+        }
+    }
+
+    func testHomeThemesAndDarkAppearance() {
+        start()
+        for theme in ["Ink", "Paper", "Grape", "Night", "Lagoon"] {
+            selectTab("Settings")
+            let swatch = app.buttons["\(theme) theme"].firstMatch
+            XCTAssertTrue(swatch.waitForExistence(timeout: 5))
+            swatch.tap()
+            XCTAssertTrue(swatch.wait(for: \.isSelected, toEqual: true, timeout: 5))
+            selectTab("Play")
+            XCTAssertTrue(app.buttons["Play daily Sudoku"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.buttons["Start Easy"].isHittable)
+            capture("Home-\(theme)")
+        }
+        selectTab("Settings")
+        let dark = app.buttons["Dark"].firstMatch
+        XCTAssertTrue(dark.waitForExistence(timeout: 5))
+        dark.tap()
+        XCTAssertTrue(dark.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        capture("Settings-dark")
+        selectTab("Play")
+        XCTAssertTrue(app.buttons["More levels"].waitForExistence(timeout: 5))
+        capture("Home-dark")
+    }
+
+    func testAboutLinks() {
+        start()
+        selectTab("Settings")
+        XCTAssertTrue(app.buttons["Lagoon theme"].waitForExistence(timeout: 5))
+        // Bring the last section into view before querying its links.
+        capture("Settings-light")
+        app.swipeUp()
+        let all = app.descendants(matching: .any)
+        let privacy = all["Privacy policy"].firstMatch
+        for _ in 0..<2 where !privacy.exists || !privacy.isHittable { app.swipeUp() }
+        for name in ["Support", "Send feedback", "Privacy policy"] {
+            XCTAssertTrue(all[name].firstMatch.isHittable, "Missing \(name)")
+        }
+        capture("About")
+    }
+
+    func testMoreLevelsAndResumeKeepRegularAndDailySeparate() {
+        start()
+        press("More levels")
+        let master = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Master'")).firstMatch
+        XCTAssertTrue(master.waitForExistence(timeout: 5))
+        master.tap()
+        capture("New-game")
+        XCTAssertTrue(app.buttons["newGameStart"].label.contains("Master"))
+        press("Close")
+        XCTAssertTrue(app.buttons["newGameStart"].waitForNonExistence(timeout: 5))
+        press("Start Medium")
+        XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 15))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.buttons["Continue"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Daily Sudoku"].isHittable)
+        capture("Home-resume")
+        press("Continue")
+        XCTAssertTrue(app.staticTexts["Medium"].waitForExistence(timeout: 8))
+    }
+
     func testTryADigitAndPencilMark() {
         continueAfterFailure = false
         app.launchArguments = ["-uiTesting"]
@@ -36,13 +107,20 @@ final class PlayerJourneyTests: XCTestCase {
         capture("02-notes")
         press("Skip")
         XCTAssertTrue(app.buttons["Start Easy"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Play daily Sudoku"].isHittable)
         capture("03-home")
+        selectTab("Daily")
+        XCTAssertTrue(app.buttons["Play daily Sudoku"].firstMatch.waitForExistence(timeout: 8))
+        capture("Calendar")
+        selectTab("Stats")
+        XCTAssertTrue(app.staticTexts["Recent solves"].firstMatch.waitForExistence(timeout: 8))
+        capture("Stats-empty")
     }
 
     func testLargeTextCanStartQuietGame() {
         start(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"])
         XCTAssertTrue(app.buttons["New game"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["Play today's daily"].isHittable)
+        XCTAssertTrue(app.buttons["Play daily Sudoku"].isHittable)
         capture("04-home-large")
         press("New game")
         let startButton = app.buttons["newGameStart"]
@@ -57,8 +135,8 @@ final class PlayerJourneyTests: XCTestCase {
         press("newGameStart")
         XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 15))
         XCTAssertTrue(app.staticTexts["Quiet mode"].exists)
-        XCTAssertFalse(app.staticTexts["MISTAKES"].exists)
-        XCTAssertFalse(app.staticTexts["TIME"].exists)
+        XCTAssertFalse(app.staticTexts["Mistakes"].exists)
+        XCTAssertFalse(app.staticTexts["Time"].exists)
         capture("06-quiet")
     }
 
@@ -107,8 +185,21 @@ final class PlayerJourneyTests: XCTestCase {
 
     func testDailyResultAndStatsAgree() {
         start(["-debugNearlySolvedDaily"])
-        press("Play today's daily")
+        let daily = app.buttons["Play daily Sudoku"]
+        XCTAssertTrue(daily.waitForExistence(timeout: 10))
+        let hasClues = NSPredicate(format: "value CONTAINS %@", "clues")
+        let ready = XCTNSPredicateExpectation(predicate: hasClues, object: daily)
+        wait(for: [ready], timeout: 10)
+        press("Play daily Sudoku")
         press("Hint")
+        app.navigationBars.buttons.firstMatch.tap()
+        let resume = app.buttons["Continue daily Sudoku"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 5))
+        XCTAssertTrue((resume.value as? String)?.contains("In progress") == true)
+        capture("Daily-started")
+        resume.tap()
+        XCTAssertTrue(app.buttons["Hint"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.buttons["Hint"].value as? String, "2 left")
         press("Hint")
         XCTAssertTrue(app.buttons["Next puzzle"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.staticTexts["Flawless"].exists)
@@ -121,6 +212,10 @@ final class PlayerJourneyTests: XCTestCase {
         capture("09-share")
         press("Close sharing")
         press("Home")
+        let solved = app.buttons["View daily Sudoku result"]
+        XCTAssertTrue(solved.waitForExistence(timeout: 10))
+        XCTAssertTrue((solved.value as? String)?.contains("Solved in") == true)
+        capture("Daily-solved")
         XCTAssertTrue(app.tabBars.buttons["Stats"].waitForExistence(timeout: 10))
         app.tabBars.buttons["Stats"].tap()
         XCTAssertTrue(app.staticTexts["1 solve"].waitForExistence(timeout: 5))

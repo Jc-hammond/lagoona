@@ -5,44 +5,101 @@ struct SettingsView: View {
     let app: AppModel
 
     @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var showHowTo = false
 
     var body: some View {
-        Form {
-            Section("Theme") {
-                HStack(spacing: 8) {
-                    ForEach(ThemeID.allCases, id: \.self) { theme in themeCard(theme) }
-                }
-                .listRowInsets(EdgeInsets(top: 10, leading: 10, bottom: 10, trailing: 10))
-                Picker("Appearance", selection: Binding(
-                    get: { app.settings.effectiveAppearance },
-                    set: { value in app.updateSettings { $0.appearance = value } }
-                )) {
-                    ForEach(Appearance.allCases, id: \.self) { Text($0.name).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .disabled(app.settings.theme.isAlwaysDark)
-            }
-            Section("Gameplay") { GameplayToggles(app: app) }
-            Section("Feel") {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                CoastHeader(scene: .settings, theme: app.settings.theme)
+                heading("Theme")
+                themePicker
+                heading("Gameplay").padding(.top, 22)
+                GameplayToggles(app: app)
+                heading("Feel").padding(.top, 22)
                 Toggle("Haptics", isOn: Binding(
                     get: { app.settings.haptics },
                     set: { value in app.updateSettings { $0.haptics = value } }
                 ))
-                Button("How to play") { showHowTo = true }
+                .frame(minHeight: 48)
+                heading("About Lagoona").padding(.top, 22)
+                about
             }
-            Section("About") {
-                LabeledContent("Version", value: version)
-            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 24)
+            .frame(maxWidth: 560)
+            .frame(maxWidth: .infinity)
         }
+        .font(.system(.body, design: .rounded, weight: .medium))
+        .foregroundStyle(palette.ink)
         .tint(palette.accent)
-        .scrollContentBackground(.hidden)
         .background(palette.ground.ignoresSafeArea())
-        .navigationTitle("Settings")
+        .toolbarVisibility(.hidden, for: .navigationBar)
         .sheet(isPresented: $showHowTo) { IntroView(isReplay: true) { showHowTo = false } }
     }
 
-    /// "1.0 (4)", from the bundle.
+    private func heading(_ text: String) -> some View {
+        Text(text).displayFont(25).accessibilityAddTraits(.isHeader).padding(.bottom, 8)
+    }
+
+    @ViewBuilder
+    private var themePicker: some View {
+        let columns = typeSize >= .xxLarge
+            ? [GridItem(.adaptive(minimum: 120), spacing: 12)]
+            : Array(repeating: GridItem(.flexible(), spacing: 10), count: ThemeID.allCases.count)
+        LazyVGrid(columns: columns, spacing: 12) {
+            ForEach(ThemeID.allCases, id: \.self) { theme in themeCard(theme) }
+        }
+        .padding(.vertical, 10)
+        Picker("Appearance", selection: Binding(
+            get: { app.settings.effectiveAppearance },
+            set: { value in app.updateSettings { $0.appearance = value } }
+        )) {
+            ForEach(Appearance.allCases, id: \.self) { Text($0.name).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .accessibilityLabel("Appearance")
+        .disabled(app.settings.theme.isAlwaysDark)
+        .padding(.top, 6)
+    }
+
+    private var about: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button { showHowTo = true } label: {
+                aboutLabel("How to play", symbol: "book")
+            }
+            Divider()
+            Link(destination: URL(string: "https://hmndstudios.com/lagoona/support/")!) {
+                aboutLabel("Support", symbol: "questionmark.circle")
+            }
+            Divider()
+            Link(destination: URL(string: "https://hmndstudios.com/feedback/?app=sudoku")!) {
+                aboutLabel("Send feedback", symbol: "bubble.left")
+            }
+            Divider()
+            Link(destination: URL(string: "https://hmndstudios.com/lagoona/privacy/")!) {
+                aboutLabel("Privacy policy", symbol: "hand.raised")
+            }
+            Divider()
+            LabeledContent("Version", value: version).frame(minHeight: 48)
+            Text("Puzzles and progress stay on this device. Links open in your browser.")
+                .font(.footnote).foregroundStyle(palette.ink2)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func aboutLabel(_ label: String, symbol: String) -> some View {
+        HStack {
+            Label(label, systemImage: symbol)
+            Spacer()
+            Image(systemName: "chevron.right").font(.subheadline).accessibilityHidden(true)
+        }
+        .frame(minHeight: 48)
+        .contentShape(.rect)
+        .accessibilityLabel(label)
+    }
+
     private var version: String {
         let info = Bundle.main.infoDictionary
         let short = info?["CFBundleShortVersionString"] as? String ?? "?"
@@ -51,25 +108,26 @@ struct SettingsView: View {
     }
 
     private func themeCard(_ theme: ThemeID) -> some View {
-        let p = Palette.of(theme, dark: theme.isAlwaysDark)
         let on = app.settings.theme == theme
         return Button {
-            withAnimation(.snappy) { app.updateSettings { $0.theme = theme } }
+            withAnimation(reduceMotion ? nil : .snappy) { app.updateSettings { $0.theme = theme } }
         } label: {
             VStack(spacing: 8) {
-                HStack(spacing: 1) {
-                    Text("5").font(.digit(22, weight: .bold)).foregroundStyle(p.ink)
-                    Text("7").font(.digit(22)).foregroundStyle(p.user)
-                }
-                Capsule().fill(p.accent).frame(width: 28, height: 6)
-                Text(theme.name).font(.system(size: 11, weight: .heavy)).foregroundStyle(p.ink)
+                Image(decorative: theme.coast)
+                    .resizable().scaledToFit()
+                    .clipShape(.rect(cornerRadius: 13))
+                    .overlay {
+                        if on {
+                            RoundedRectangle(cornerRadius: 15)
+                                .stroke(palette.accent, lineWidth: 3)
+                                .padding(-2)
+                        }
+                    }
+                Text(theme.name)
+                    .font(.footnote.weight(on ? .heavy : .semibold))
+                    .minimumScaleFactor(0.8)
             }
-            .frame(maxWidth: .infinity, minHeight: 92)
-            .background(p.ground, in: .rect(cornerRadius: 18))
-            .overlay {
-                RoundedRectangle(cornerRadius: 18)
-                    .strokeBorder(on ? palette.accent : p.ink.opacity(0.12), lineWidth: on ? 3 : 1)
-            }
+            .contentShape(.rect)
         }
         .buttonStyle(PressScaleStyle())
         .accessibilityLabel("\(theme.name) theme")

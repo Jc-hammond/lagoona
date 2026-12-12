@@ -16,25 +16,28 @@ concurrency:
 jobs:
   verify:
     runs-on: xcode-27
-    timeout-minutes: 35
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Select an iPhone on iOS 27
+      - name: Select an iPhone and iPad on iOS 27
         run: |
           set -euo pipefail
           xcodebuild -version
           python3 - <<'PY'
           import json, os, re, subprocess
           devices = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))["devices"]
-          phones = [(int(runtime.rsplit("-", 1)[1]), d["name"] == "iPhone 17", d["udid"])
-                    for runtime, group in devices.items() if re.search(r"iOS-27-\d+$", runtime)
-                    for d in group if d["name"].startswith("iPhone")]
-          if not phones:
-              raise SystemExit("This runner needs an iOS 27 simulator.")
+          def select(family, preferred):
+              candidates = [(preferred in d["name"], int(runtime.rsplit("-", 1)[1]), d["udid"])
+                            for runtime, group in devices.items() if re.search(r"iOS-27-\d+$", runtime)
+                            for d in group if d["name"].startswith(family)]
+              if not candidates:
+                  raise SystemExit(f"This runner needs an iOS 27 {family} simulator.")
+              return max(candidates)[2]
           with open(os.environ["GITHUB_ENV"], "a") as env:
-              print("SIM_ID=" + max(phones)[2], file=env)
+              print("SIM_ID=" + select("iPhone", "17 Pro Max"), file=env)
+              print("PAD_ID=" + select("iPad", "Pro 13-inch"), file=env)
           PY
       - name: Build the release without signing
         run: |
@@ -55,4 +58,19 @@ jobs:
         with:
           name: iPhone-journeys
           path: ${{ runner.temp }}/Journeys.xcresult
+          retention-days: 7
+      - name: Check the iPad layout and controls
+        run: |
+          xcodebuild test -project Sudoku.xcodeproj -scheme Sudoku -destination "id=$PAD_ID" \
+            -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Tablet.xcresult" \
+            -only-testing:SudokuUITests/PlayerJourneyTests/testTryADigitAndPencilMark \
+            -only-testing:SudokuUITests/PlayerJourneyTests/testHomeThemesAndDarkAppearance \
+            -only-testing:SudokuUITests/PlayerJourneyTests/testAboutLinks \
+            -only-testing:SudokuUITests/PlayerJourneyTests/testLargeTextCanStartQuietGame \
+            -only-testing:SudokuUITests/PlayerJourneyTests/testMoreLevelsAndResumeKeepRegularAndDailySeparate
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: iPad-journeys
+          path: ${{ runner.temp }}/Tablet.xcresult
           retention-days: 7

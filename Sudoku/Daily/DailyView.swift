@@ -14,12 +14,11 @@ struct DailyView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text("Daily").displayFont(36).accessibilityAddTraits(.isHeader)
-                    .padding(.top, 8)
+                CoastHeader(scene: .daily, theme: app.settings.theme)
                 // Month switcher: the arrows sit next to the month they change.
                 HStack(alignment: .center, spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(monthTitle).displayFont(20, weight: .semibold)
+                        Text(monthTitle).displayFont(25)
                             .contentTransition(.numericText())
                         Text(counted(availableCount, "puzzle") + " available")
                             .font(.subheadline.weight(.bold)).foregroundStyle(palette.ink2)
@@ -37,7 +36,8 @@ struct DailyView: View {
                 }
                 calendar
                 legend
-                todayCard
+                Divider()
+                DailyPuzzleRow(app: app) { router.openDaily($0, fromTab: .daily) }
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 24)
@@ -79,45 +79,44 @@ struct DailyView: View {
 
     private var calendar: some View {
         let leading = shownMonth.weekday - 1
-        let columns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 7)
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 2), count: 7)
         return VStack(spacing: 6) {
-            LazyVGrid(columns: columns, spacing: 6) {
+            LazyVGrid(columns: columns, spacing: 4) {
                 ForEach(Array(["S", "M", "T", "W", "T", "F", "S"].enumerated()), id: \.offset) { _, d in
                     Text(d).font(.caption.weight(.heavy)).foregroundStyle(palette.ink2)
                 }
             }
-            LazyVGrid(columns: columns, spacing: 6) {
-                ForEach(0..<leading, id: \.self) { _ in Color.clear.frame(height: 42) }
+            LazyVGrid(columns: columns, spacing: 4) {
+                ForEach(0..<leading, id: \.self) { _ in Color.clear.frame(height: 44) }
                 ForEach(days, id: \.self) { day in dayCell(day) }
             }
         }
-        .padding(12)
-        .background(palette.surface, in: .rect(cornerRadius: 26))
+        .padding(.vertical, 6)
     }
 
     private func dayCell(_ day: DayKey) -> some View {
         let status = app.dailyStatus(day)
         let (fill, text): (Color, Color) = switch status {
-        case .today: (palette.isDark ? palette.accent : palette.ink, palette.isDark ? palette.onAccent : .white)
+        case .today: (palette.ink, palette.ground)
         case .solved: (palette.accent, palette.onAccent)
-        case .started: (palette.surface, palette.ink)
-        case .notPlayed: (palette.peer, palette.ink2)
+        case .started, .notPlayed: (.clear, palette.ink)
         case .future, .unavailable: (.clear, palette.ink.opacity(0.32))
         }
         return Button { router.openDaily(day, fromTab: .daily) } label: {
             Text("\(day.day)")
-                .font(.digit(15, weight: status == .solved || status == .today ? .bold : .semibold))
+                .font(.digit(17, weight: status == .solved || status == .today ? .bold : .semibold))
                 .foregroundStyle(text)
-                .frame(maxWidth: .infinity, minHeight: 42)
-                .background(fill, in: .rect(cornerRadius: 13))
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .contentShape(.rect)
+                .background(fill, in: .circle)
                 .overlay {
                     if status == .solved {
                         Image(systemName: "checkmark").font(.system(size: 8, weight: .heavy))
-                            .foregroundStyle(text).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                            .padding(5).accessibilityHidden(true)
+                            .foregroundStyle(text).frame(maxHeight: .infinity, alignment: .bottom)
+                            .padding(.bottom, 3).accessibilityHidden(true)
                     }
                     if status == .started {
-                        RoundedRectangle(cornerRadius: 13).strokeBorder(palette.boxLine, lineWidth: 1.5)
+                        Circle().strokeBorder(palette.accentText, lineWidth: 1.5)
                         Circle().fill(palette.user).frame(width: 6, height: 6).frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 5)
                     }
                 }
@@ -139,61 +138,28 @@ struct DailyView: View {
     }
 
     private var legend: some View {
-        HStack(spacing: 16) {
-            legendItem(palette.accent, "Solved")
-            legendItem(palette.surface, "Started", stroke: true)
-            legendItem(palette.peer, "Not played")
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 16) { legendItems }
+            VStack(alignment: .leading, spacing: 6) { legendItems }
         }
-        .padding(.horizontal, 4)
+        .frame(maxWidth: .infinity)
         .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private var legendItems: some View {
+        if shownMonth == app.today.firstOfMonth && app.dailyStatus(app.today) == .today {
+            legendItem(palette.ink, "Today")
+        }
+        legendItem(.clear, "In progress", stroke: true)
+        legendItem(palette.accent, "Solved")
     }
 
     private func legendItem(_ color: Color, _ title: String, stroke: Bool = false) -> some View {
         HStack(spacing: 6) {
-            RoundedRectangle(cornerRadius: 4).fill(color).frame(width: 12, height: 12)
-                .overlay { if stroke { RoundedRectangle(cornerRadius: 4).strokeBorder(palette.boxLine, lineWidth: 1.5) } }
+            Circle().fill(color).frame(width: 11, height: 11)
+                .overlay { if stroke { Circle().strokeBorder(palette.accentText, lineWidth: 1.5) } }
             Text(title).font(.caption.weight(.bold)).foregroundStyle(palette.ink2)
         }
-    }
-
-    private var todayCard: some View {
-        let today = app.today
-        let status = app.dailyStatus(today)
-        let solve = app.dailySolve(today)
-        let subtitle: String = if let solve {
-            "Solved in \(formatElapsed(solve.elapsed)). See you tomorrow."
-        } else if status == .started {
-            "In progress · tap to continue"
-        } else {
-            "Same puzzle for everyone"
-        }
-        return HStack(spacing: 16) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("TODAY · \(today.date.formatted(Date.FormatStyle(timeZone: TimeZone(identifier: "UTC")!).weekday(.wide)).uppercased())")
-                    .labelFont().foregroundStyle(palette.accent)
-                Text(DailyChallenges.difficulty(for: today).name).displayFont(28).foregroundStyle(.white)
-                Text(subtitle).font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.7))
-            }
-            Spacer()
-            Button { router.openDaily(today, fromTab: .daily) } label: {
-                Image(systemName: status == .solved ? "checkmark" : "play.fill").font(.system(size: 22, weight: .bold))
-                    .frame(width: 64, height: 64)
-            }
-            .buttonStyle(.glassProminent).buttonBorderShape(.circle).tint(palette.accent).foregroundStyle(palette.onAccent)
-            .accessibilityLabel(status == .solved ? "Today's daily solved" : status == .started ? "Continue today's challenge" : "Play today's challenge")
-        }
-        .padding(20)
-        // The big date sits behind the button, never behind the text.
-        .background(alignment: .trailing) {
-            ZStack(alignment: .trailing) {
-                palette.isDark ? palette.surface : palette.ink
-                Text("\(today.day)").font(.system(size: 150, weight: .bold, design: .rounded))
-                    .foregroundStyle(palette.accent.opacity(0.12))
-                    .fixedSize()
-                    .offset(x: 18, y: 18)
-            }
-            .accessibilityHidden(true)
-        }
-        .clipShape(.rect(cornerRadius: 28))
     }
 }

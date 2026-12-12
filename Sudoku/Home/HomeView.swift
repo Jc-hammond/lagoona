@@ -3,57 +3,76 @@ import SwiftUI
 
 struct HomeView: View {
     let app: AppModel
+    let zoom: Namespace.ID
 
     @Environment(Router.self) private var router
     @Environment(\.palette) private var palette
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.dynamicTypeSize) private var typeSize
-    let zoom: Namespace.ID
 
-    private var stacked: Bool { typeSize >= .xxLarge }
-    private var firstGame: Bool {
-        !app.hasGameInProgress && app.records.isEmpty && app.dailyStatus(app.today) == .today
-    }
+    private var regular: GameModel? { app.hasGameInProgress ? app.regularGame : nil }
+    private var theme: ThemeID { app.settings.theme }
+    private var dailyAvailable: Bool { app.isDailyAvailable(app.today) }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                header
-                if firstGame {
-                    Button { router.requestStart(.easy) } label: {
-                        Label("Start Easy", systemImage: "play.fill").font(.headline).frame(maxWidth: .infinity)
+        GeometryReader { proxy in
+            let framed = proxy.size.width > 640
+            let top = framed ? 0 : proxy.safeAreaInsets.top
+            let width = min(proxy.size.width, framed ? 580 : 640)
+            let compact = typeSize.isAccessibilitySize || proxy.size.height < 440
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    masthead(width: width, top: top, compact: compact, framed: framed)
+                    VStack(alignment: .leading, spacing: 0) {
+                        if let regular {
+                            resumeRow(regular)
+                            Divider()
+                            if dailyAvailable {
+                                dailyRow
+                                Divider()
+                            }
+                        } else if dailyAvailable {
+                            DailyPuzzleRow(app: app) { router.openDaily($0, fromTab: .play) }
+                                .matchedTransitionSource(id: "homeBoard", in: zoom)
+                            Divider()
+                        }
+                        Text("New game")
+                            .displayFont(25, weight: .bold)
+                            .accessibilityAddTraits(.isHeader)
+                            .padding(.top, 22)
+                            .padding(.bottom, 4)
+                        level("Easy", art: "WaveEasy", action: "Start Easy") { router.requestStart(.easy) }
+                        Divider()
+                        level("Medium", art: "WaveMedium", action: "Start Medium") { router.requestStart(.medium) }
+                        Divider()
+                        level("More levels", art: "WaveMore", action: "More levels") { router.showNewGame = true }
                     }
-                    .buttonStyle(.glassProminent).controlSize(.large)
-                    .tint(palette.accent).foregroundStyle(palette.onAccent)
-                    .padding(.top, 14)
+                    .padding(.horizontal, 18)
+                    .padding(.bottom, 20)
                 }
-                hero.padding(.top, 16)
-                newGame.padding(.top, 22)
-                if app.hasGameInProgress { dailyStrip.padding(.top, 12) } else { pastDailies.padding(.top, 12) }
+                .frame(width: width)
+                .frame(maxWidth: .infinity)
+                .padding(.top, framed ? 20 : 0)
             }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 24)
-            .frame(maxWidth: 560)
-            .frame(maxWidth: .infinity)
+            .scrollBounceBehavior(.basedOnSize)
         }
-        .scrollBounceBehavior(.basedOnSize)
+        .foregroundStyle(palette.ink)
         .background(palette.ground.ignoresSafeArea())
         .toolbarVisibility(.hidden, for: .navigationBar)
-        .foregroundStyle(palette.ink)
-        .task(id: app.today) {
-            await app.prepareDaily(for: app.today)
-        }
     }
 
-    private var header: some View {
-        HStack(alignment: .bottom) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(typeSize.isAccessibilitySize ? app.today.shortLabel : app.today.longLabel).font(.subheadline.weight(.bold)).foregroundStyle(palette.ink2)
+    private func masthead(width: CGFloat, top: CGFloat, compact: Bool, framed: Bool) -> some View {
+        let height = width * 0.93
+        return HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 1) {
                 Text("Lagoona\(Text(".").foregroundStyle(palette.accent))")
-                    .displayFont(36)
+                    .displayFont(40, weight: .heavy)
+                    .lineLimit(1).minimumScaleFactor(0.72)
                     .accessibilityAddTraits(.isHeader)
+                Text(typeSize >= .xxLarge ? app.today.shortLabel : app.today.longLabel)
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(palette.ink.opacity(0.8))
             }
-            Spacer()
+            Spacer(minLength: 4)
             Button("New game", systemImage: "plus") { router.showNewGame = true }
                 .labelStyle(.iconOnly)
                 .font(.system(size: 18, weight: .bold))
@@ -62,173 +81,94 @@ struct HomeView: View {
                 .controlSize(.large)
                 .matchedTransitionSource(id: "newGame", in: zoom)
         }
-        .padding(.top, 8)
-    }
-
-    @ViewBuilder
-    private var hero: some View {
-        if app.hasGameInProgress, let game = app.regularGame {
-            heroBoard(values: (0..<81).map { game.cell($0).value }, givens: game.puzzle.givens) {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 0) {
-                        Text(game.difficulty.name).font(.headline)
-                        if app.settings.options.showsTimer {
-                            Text(" · " + formatElapsed(game.elapsed)).font(.digit(16, weight: .semibold))
+        .padding(.horizontal, 22)
+        .padding(.top, framed ? 24 : 9)
+        .padding(.bottom, 18)
+        .frame(minHeight: compact ? nil : height - top, alignment: .top)
+        .background(alignment: .top) {
+            if !compact {
+                Image(decorative: theme.coast)
+                    .resizable()
+                    .frame(width: width, height: width)
+                    .overlay {
+                        if palette.isDark && !theme.isAlwaysDark {
+                            LinearGradient(colors: [palette.ground.opacity(0.92), palette.ground.opacity(0.8),
+                                                    palette.ground.opacity(0.18)], startPoint: .top, endPoint: .bottom)
                         }
                     }
-                    ProgressView(value: game.progress).tint(palette.user)
-                }
-                if !stacked { Spacer(minLength: 12) }
-                Button { router.continueGame() } label: {
-                    Label("Continue", systemImage: "play.fill").font(.headline)
-                }
-                .buttonStyle(.glassProminent).controlSize(.large).tint(palette.accent).foregroundStyle(palette.onAccent)
-            }
-        } else {
-            let today = app.today
-            let difficulty = DailyChallenges.difficulty(for: today)
-            let puzzle = app.cachedDailyPuzzle(for: today)
-            let previewValues = app.dailyPreviewValues(for: today) ?? Array(repeating: 0, count: 81)
-            let status = app.dailyStatus(today)
-            let solve = app.dailySolve(today)
-            heroBoard(values: previewValues, givens: puzzle?.givens ?? Board()) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("TODAY'S DAILY").labelFont().foregroundStyle(palette.accentText)
-                    Group {
-                        if let solve {
-                            Text("\(difficulty.name) · Solved in \(formatElapsed(solve.elapsed))")
-                        } else if status == .started {
-                            Text("\(difficulty.name) · In progress")
-                        } else {
-                            Text("\(difficulty.name) · \(today.shortLabel)")
-                        }
-                    }
-                    .font(.headline).lineLimit(stacked ? nil : 1).minimumScaleFactor(0.8)
-                }
-                if !stacked { Spacer(minLength: 12) }
-                Button { router.openDaily(today, fromTab: .play) } label: {
-                    let buttonTitle = solve != nil ? "View" : status == .started ? "Continue" : "Play"
-                    let buttonIcon = solve != nil ? "checkmark" : "play.fill"
-                    Label(buttonTitle, systemImage: buttonIcon).font(.headline)
-                }
-                .buttonStyle(.glassProminent).controlSize(.large).tint(palette.accent).foregroundStyle(palette.onAccent)
-                .accessibilityLabel(solve != nil ? "View today's solved daily" : status == .started ? "Continue today's daily" : "Play today's daily")
+                    .clipShape(.rect(cornerRadius: framed ? 32 : 0))
+                    .mask(LinearGradient(stops: [.init(color: .black, location: 0.83),
+                                                 .init(color: .clear, location: 0.95)], startPoint: .top, endPoint: .bottom))
+                    .offset(y: -top)
+                    .allowsHitTesting(false)
             }
         }
     }
 
-    /// The board is content; the bar floating over it is glass.
-    private func heroBoard<Bar: View>(values: [Int], givens: Board, @ViewBuilder bar: () -> Bar) -> some View {
-        VStack(spacing: stacked ? 12 : -6) {
-            if !typeSize.isAccessibilitySize {
-                MiniBoard(values: values, givens: givens)
-                    .background {
-                        RoundedRectangle(cornerRadius: BoardShape.outerRadius, style: .continuous)
-                            .fill(palette.surface)
-                            .shadow(color: palette.ink.opacity(0.12), radius: 20, y: 14)
-                    }
+    private func resumeRow(_ game: GameModel) -> some View {
+        let difficulty = game.difficulty.name
+        let detail = app.settings.options.showsTimer ? "\(difficulty) · \(formatElapsed(game.elapsed))" : difficulty
+        return Button { router.continueGame() } label: {
+            PuzzleRow(title: "Continue", subtitle: detail, progress: game.progress) {
+                MiniBoard(values: (0..<81).map { game.cell($0).value }, givens: game.puzzle.givens, digitSize: 7)
+                    .frame(width: 92, height: 92)
             }
-            let layout = stacked ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 0))
-            layout { bar() }
-                .padding(.leading, stacked ? 12 : 20).padding(.trailing, 10)
-                .padding(.vertical, 10)
-                .frame(maxWidth: .infinity, minHeight: 68)
-                .glassEffect(.regular, in: .rect(cornerRadius: stacked ? 24 : 38))
-                .padding(.horizontal, stacked ? 0 : 14)
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Continue")
+        .accessibilityValue("\(detail), \(Int(game.progress * 100)) percent complete")
         .matchedTransitionSource(id: "homeBoard", in: zoom)
     }
 
-    private var newGame: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
-            layout {
-                Text(firstGame ? "More challenges" : "New game").displayFont(20, weight: .semibold)
-                if !stacked { Spacer() }
-                Button("More options") { router.showNewGame = true }
-                    .font(.subheadline.weight(.heavy))
-                    .foregroundStyle(palette.accentText)
-            }
-            let levels: [Difficulty] = firstGame ? [.medium, .hard, .expert] : [.easy, .medium, .hard, .expert]
-            let count = typeSize.isAccessibilitySize ? 1 : stacked ? 2 : levels.count
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: count), spacing: 8) {
-                ForEach(levels, id: \.self) { level in
-                    Button { router.requestStart(level) } label: {
-                        VStack(spacing: 8) {
-                            Text(level.name).font(.subheadline.weight(.heavy))
-                            DifficultyPips(level: level, count: 4)
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 66)
-                        .background(palette.surface, in: .rect(cornerRadius: 20))
-                    }
-                    .buttonStyle(PressScaleStyle())
-                    .accessibilityLabel("Start \(level.name)")
-                }
-            }
-        }
-    }
-
-    private var dailyStrip: some View {
-        let status = app.dailyStatus(app.today)
-        return Button { router.openDaily(app.today, fromTab: .play) } label: {
-            HStack(spacing: 14) {
-                VStack(spacing: 0) {
-                    Text(app.today.date.formatted(Date.FormatStyle(timeZone: TimeZone(identifier: "UTC")!).month(.abbreviated)).uppercased())
-                        .font(.system(size: 9, weight: .heavy))
-                    Text("\(app.today.day)").font(.digit(21, weight: .bold))
-                }
-                .foregroundStyle(palette.onAccent)
-                .frame(width: 48, height: 48)
-                .background(palette.accent, in: .rect(cornerRadius: 14))
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(status == .started ? "Continue today’s daily" : status == .solved ? "View daily result" : "Daily challenge").font(.headline).foregroundStyle(.white)
-                    Text("\(DailyChallenges.difficulty(for: app.today).name) · a new puzzle every day")
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.7))
-                }
-                Spacer()
-                Image(systemName: "chevron.right").foregroundStyle(.white)
-            }
-            .padding(.leading, 12).padding(.trailing, 16)
-            .padding(.vertical, 10)
-            .frame(minHeight: 72)
-            .background(palette.isDark ? palette.surface : palette.ink, in: .rect(cornerRadius: 22))
-        }
-        .buttonStyle(PressScaleStyle())
-    }
-
-    private var pastDailies: some View {
-        Button { router.tab = .daily } label: {
+    private var dailyRow: some View {
+        let today = app.today
+        let status = app.dailyStatus(today)
+        return Button { router.openDaily(today, fromTab: .play) } label: {
             HStack(spacing: 12) {
-                Image(systemName: "calendar").font(.system(size: 18, weight: .semibold))
-                Text("Browse dailies").font(.headline)
+                Image(systemName: "calendar").foregroundStyle(palette.accentText)
+                Text(status == .started ? "Continue daily Sudoku" : status == .solved ? "View daily Sudoku result" : "Daily Sudoku")
                 Spacer()
-                Image(systemName: "chevron.right").foregroundStyle(palette.boxLine)
+                Image(systemName: "chevron.right")
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .frame(minHeight: 60)
-            .background(reduceTransparency ? palette.surface : palette.surface.opacity(0.6), in: .rect(cornerRadius: 20))
-            .overlay {
-                if reduceTransparency {
-                    RoundedRectangle(cornerRadius: 20).strokeBorder(palette.cellLine, lineWidth: 1)
-                }
-            }
+            .font(.headline)
+            .padding(.vertical, 16)
+            .contentShape(.rect)
         }
-        .buttonStyle(PressScaleStyle())
+        .buttonStyle(.plain)
+    }
+
+    private func level(_ title: String, art: String, action: String, start: @escaping () -> Void) -> some View {
+        Button(action: start) {
+            HStack(spacing: 16) {
+                if !typeSize.isAccessibilitySize {
+                    Image(decorative: art)
+                        .resizable().scaledToFit()
+                        .hueRotation(.degrees(theme.waveHue))
+                        .frame(width: 108, height: 54)
+                }
+                Text(title).font(.system(.title3, design: .rounded, weight: .bold))
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.headline)
+            }
+            .padding(.vertical, 5)
+            .frame(minHeight: 60)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(action)
     }
 }
 
-struct DifficultyPips: View {
-    let level: Difficulty
-    var count = 5
-    @Environment(\.palette) private var palette
+extension ThemeID {
+    var coast: String { "Coast" + name }
 
-    var body: some View {
-        HStack(spacing: 3) {
-            ForEach(0..<count, id: \.self) { i in
-                Capsule().fill(i <= level.rawValue ? palette.accent : palette.cellLine).frame(width: 6, height: 6)
-            }
+    fileprivate var waveHue: Double {
+        switch self {
+        case .lagoon: 0
+        case .ink: 43
+        case .paper: 20
+        case .grape: 88
+        case .night: 6
         }
-        .accessibilityHidden(true)
     }
 }

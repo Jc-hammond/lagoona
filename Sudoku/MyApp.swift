@@ -24,8 +24,8 @@ struct LagoonaApp: App {
         store = FileStore()
         #endif
         let app = AppModel(store: store)
-        if arguments.contains("-skipIntro") { app.updateSettings { $0.introSeen = true } }
         #if DEBUG
+        if arguments.contains("-skipIntro") { app.updateSettings { $0.introSeen = true } }
         if arguments.contains("-debugNearlySolved") {
             app.updateSettings { $0.introSeen = true }
             app.startGame(.easy).debugFill(leaving: 2)
