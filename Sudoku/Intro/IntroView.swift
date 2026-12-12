@@ -16,7 +16,7 @@ struct IntroView: View {
     }
 
     private let cards = [
-        Card(kicker: "WELCOME TO LAGOONA", title: "One to nine, once each.",
+        Card(kicker: "WELCOME TO LAGOONA SUDOKU", title: "One to nine, once each.",
              body: "Fill the grid so every row, every column and every 3×3 box holds the numbers 1 to 9 exactly once."),
         Card(kicker: "NOTES", title: "Pencil it in.",
              body: "Turn on Notes to jot down candidates, or long-press a number to note it without switching. Notes tidy themselves as you solve."),

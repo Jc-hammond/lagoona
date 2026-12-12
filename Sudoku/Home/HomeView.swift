@@ -31,7 +31,8 @@ struct HomeView: View {
                                 Divider()
                             }
                         } else if dailyAvailable {
-                            featuredDaily
+                            DailyPuzzleRow(app: app) { router.openDaily($0, fromTab: .play) }
+                                .matchedTransitionSource(id: "homeBoard", in: zoom)
                             Divider()
                         }
                         Text("New game")
@@ -57,7 +58,6 @@ struct HomeView: View {
         .foregroundStyle(palette.ink)
         .background(palette.ground.ignoresSafeArea())
         .toolbarVisibility(.hidden, for: .navigationBar)
-        .task(id: app.today) { await app.prepareDaily(for: app.today) }
     }
 
     private func masthead(width: CGFloat, top: CGFloat, compact: Bool, framed: Bool) -> some View {
@@ -105,36 +105,11 @@ struct HomeView: View {
         }
     }
 
-    private var featuredDaily: some View {
-        let today = app.today
-        let difficulty = DailyChallenges.difficulty(for: today).name
-        let started = app.dailyStatus(today) == .started
-        let solve = app.dailySolve(today)
-        let subtitle: String
-        if let solve {
-            subtitle = "Solved in \(formatElapsed(solve.elapsed))"
-        } else if started {
-            subtitle = "\(difficulty) · In progress"
-        } else if let puzzle = app.cachedDailyPuzzle(for: today) {
-            subtitle = "\(difficulty) · \(counted(puzzle.givens.clueCount, "clue"))"
-        } else {
-            subtitle = difficulty
-        }
-
-        return Button { router.openDaily(today, fromTab: .play) } label: {
-            HomePuzzleRow(title: "Daily puzzle", subtitle: subtitle, solved: solve != nil) {}
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(solve != nil ? "View today's solved daily" : started ? "Continue today's daily" : "Play today's daily")
-        .accessibilityValue(solve != nil ? "\(difficulty), \(subtitle)" : subtitle)
-        .matchedTransitionSource(id: "homeBoard", in: zoom)
-    }
-
     private func resumeRow(_ game: GameModel) -> some View {
         let difficulty = game.difficulty.name
         let detail = app.settings.options.showsTimer ? "\(difficulty) · \(formatElapsed(game.elapsed))" : difficulty
         return Button { router.continueGame() } label: {
-            HomePuzzleRow(title: "Continue", subtitle: detail, progress: game.progress) {
+            PuzzleRow(title: "Continue", subtitle: detail, progress: game.progress) {
                 MiniBoard(values: (0..<81).map { game.cell($0).value }, givens: game.puzzle.givens, digitSize: 7)
                     .frame(width: 92, height: 92)
             }
@@ -151,7 +126,7 @@ struct HomeView: View {
         return Button { router.openDaily(today, fromTab: .play) } label: {
             HStack(spacing: 12) {
                 Image(systemName: "calendar").foregroundStyle(palette.accentText)
-                Text(status == .started ? "Continue today’s daily" : status == .solved ? "View daily result" : "Daily puzzle")
+                Text(status == .started ? "Continue daily Sudoku" : status == .solved ? "View daily Sudoku result" : "Daily Sudoku")
                 Spacer()
                 Image(systemName: "chevron.right")
             }

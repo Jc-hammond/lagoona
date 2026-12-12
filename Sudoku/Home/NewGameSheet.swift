@@ -7,7 +7,6 @@ struct NewGameSheet: View {
     @Environment(Router.self) private var router
     @Environment(\.palette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var level: Difficulty = .medium
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -20,17 +19,15 @@ struct NewGameSheet: View {
     ]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Text("New game").displayFont(26)
-                Spacer()
-                Button("Close", systemImage: "xmark") { router.showNewGame = false }
-                    .labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle)
+        VStack(alignment: .leading, spacing: 8) {
+            CoastHeader(scene: .newGame, theme: app.settings.theme) {
+                router.showNewGame = false
             }
             ScrollView {
                 VStack(spacing: 16) {
-                    VStack(spacing: 6) {
+                    VStack(spacing: 0) {
                         ForEach(Difficulty.allCases, id: \.self) { d in
+                            if d != .easy { Divider() }
                             Button { withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .snappy) { level = d } } label: { row(d) }
                                 .buttonStyle(.plain)
                                 .accessibilityAddTraits(d == level ? [.isSelected] : [])
@@ -57,8 +54,7 @@ struct NewGameSheet: View {
                     }
                     .font(.body.weight(.semibold))
                     .tint(palette.accent)
-                    .padding(.horizontal, 16)
-                    .background(palette.surface, in: .rect(cornerRadius: 20))
+
                     if app.settings.options.quietMode {
                         Text("Quiet mode checks answers only when the grid is full.")
                             .font(.footnote).foregroundStyle(palette.ink2)
@@ -74,7 +70,7 @@ struct NewGameSheet: View {
             .accessibilityIdentifier("newGameStart")
         }
         .padding(20)
-        .padding(.top, 8)
+        .presentationBackground(palette.ground)
         .foregroundStyle(palette.ink)
         .presentationDetents(typeSize >= .xxLarge ? [.large] : [.height(710), .large])
         .startConfirmation(router: router, app: app, active: true)
@@ -102,17 +98,8 @@ struct NewGameSheet: View {
             }
             .frame(width: 24, height: 24)
         }
-        .padding(.horizontal, 14)
         .padding(.vertical, 8)
-        .frame(minHeight: 58)
-        .background(on || reduceTransparency ? palette.surface : palette.surface.opacity(0.5), in: .rect(cornerRadius: 18))
-        .overlay {
-            if on {
-                RoundedRectangle(cornerRadius: 18).strokeBorder(palette.accent, lineWidth: 2)
-            } else if reduceTransparency {
-                RoundedRectangle(cornerRadius: 18).strokeBorder(palette.cellLine, lineWidth: 1)
-            }
-        }
+        .frame(minHeight: 60)
         .contentShape(.rect)
     }
 

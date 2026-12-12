@@ -23,7 +23,6 @@ struct GameView: View {
     /// The game was already won when this screen opened: show its summary, not the keypad.
     @State private var openedSolved = false
     @FocusState private var focused: Bool
-    @Namespace private var glass
     @Namespace private var zoom
 
     var body: some View {
@@ -150,10 +149,9 @@ struct GameView: View {
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .principal) {
             VStack(spacing: 0) {
-                Text(title).displayFont(17, weight: .semibold)
-                if case .daily = game.state.kind {
-                    Text(game.difficulty.name).font(.caption.weight(.semibold)).foregroundStyle(palette.ink2)
-                }
+                Text(title).displayFont(18)
+                let subtitle = if case .daily = game.state.kind { game.difficulty.name } else { "Sudoku" }
+                Text(subtitle).font(.caption.weight(.semibold)).foregroundStyle(palette.ink2)
             }
         }
         ToolbarItem(placement: .topBarTrailing) {
@@ -218,7 +216,7 @@ struct GameView: View {
     private var standardStats: some View {
         HStack {
             VStack(alignment: .leading, spacing: 3) {
-                Text("MISTAKES").labelFont().foregroundStyle(palette.ink2)
+                Text("Mistakes").font(.footnote.weight(.semibold)).foregroundStyle(palette.ink2)
                 if game.isMistakeLimitActive {
                     HStack(spacing: 5) {
                         ForEach(0..<GameState.mistakeLimit, id: \.self) { m in
@@ -232,27 +230,27 @@ struct GameView: View {
                     .accessibilityElement()
                     .accessibilityLabel("\(game.mistakes) of \(GameState.mistakeLimit) mistakes")
                 } else {
-                    Text(app.settings.options.checksImmediately ? "\(game.mistakes)" : "Hidden").font(.digit(17, weight: .semibold))
+                    Text(app.settings.options.checksImmediately ? "\(game.mistakes)" : "Hidden").font(.digit(19, weight: .semibold))
                 }
             }
             Spacer()
             VStack(spacing: 3) {
-                Text("PROGRESS").labelFont().foregroundStyle(palette.ink2)
+                Text("Progress").font(.footnote.weight(.semibold)).foregroundStyle(palette.ink2)
                 Text("\(Int((game.progress * 100).rounded()))%")
-                    .font(.digit(17, weight: .semibold))
+                    .font(.digit(19, weight: .semibold))
                     .contentTransition(.numericText())
                     .animation(reduceMotion ? nil : .default, value: game.progress)
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 3) {
-                Text("TIME").labelFont().foregroundStyle(palette.ink2)
+                Text("Time").font(.footnote.weight(.semibold)).foregroundStyle(palette.ink2)
                 if app.settings.options.showsTimer {
                     if game.isTimerRunning {
                         TimelineView(.periodic(from: .now, by: 1)) { _ in
-                            Text(formatElapsed(game.elapsed)).font(.digit(17, weight: .semibold))
+                            Text(formatElapsed(game.elapsed)).font(.digit(19, weight: .semibold))
                         }
                     } else {
-                        Text(formatElapsed(game.elapsed)).font(.digit(17, weight: .semibold))
+                        Text(formatElapsed(game.elapsed)).font(.digit(19, weight: .semibold))
                     }
                 } else {
                     Image(systemName: "eye.slash").font(.system(size: 15, weight: .semibold)).frame(height: 22)
@@ -276,21 +274,16 @@ struct GameView: View {
             .matchedTransitionSource(id: "board", in: zoom)
     }
 
-    /// One glass shape that grows into the pause or lost panel.
     private func controls(layout: DockView.Layout) -> some View {
-        GlassEffectContainer {
-            Group {
-                switch game.status {
-                case .paused: pausedPanel
-                case .lost: lostPanel
-                case .won where openedSolved: solvedPanel
-                case .playing, .won: DockView(game: game, layout: layout)
-                }
+        Group {
+            switch game.status {
+            case .paused: pausedPanel
+            case .lost: lostPanel
+            case .won where openedSolved: solvedPanel
+            case .playing, .won: DockView(game: game, layout: layout)
             }
-            .frame(maxWidth: .infinity)
-            .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 40))
-            .glassEffectID("dock", in: glass)
         }
+        .frame(maxWidth: .infinity)
         .animation(reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.45, dampingFraction: 0.8), value: game.status)
     }
 
@@ -356,7 +349,7 @@ struct GameView: View {
     private func summaryStat(_ label: String, _ value: Int) -> some View {
         VStack(spacing: 3) {
             Text(label).labelFont().foregroundStyle(palette.ink2)
-            Text("\(value)").font(.digit(17, weight: .semibold))
+            Text("\(value)").font(.digit(19, weight: .semibold))
         }
         .accessibilityElement(children: .combine)
     }
