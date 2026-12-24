@@ -1,5 +1,8 @@
 import LagoonaKit
 import SwiftUI
+#if DEBUG && canImport(UIKit)
+import UIKit
+#endif
 
 struct RootView: View {
     let app: AppModel
@@ -91,6 +94,13 @@ struct RootView: View {
         ), onDismiss: router.openIncomingDay) {
             IntroView { app.updateSettings { $0.introSeen = true } }.environment(\.palette, palette)
         }
+        #if DEBUG && canImport(UIKit)
+        .onAppear {
+            if ProcessInfo.processInfo.arguments.contains("-uiTesting") {
+                UIView.setAnimationsEnabled(false)
+            }
+        }
+        #endif
     }
 
     @ViewBuilder
