@@ -8,11 +8,15 @@ final class SmokeTests: XCTestCase {
     override func setUp() async throws {
         continueAfterFailure = false
         app = XCUIApplication()
-        app.launchArguments = ["-uiTesting"]
+    }
+
+    private func launch(skipIntro: Bool = true) {
+        app.launchArguments = skipIntro ? ["-uiTesting", "-skipIntro"] : ["-uiTesting"]
         app.launch()
     }
 
     func testIntroThenPlayAnEasyGame() {
+        launch(skipIntro: false)
         XCTAssertTrue(app.buttons["Skip"].waitForExistence(timeout: 10))
         app.buttons["Skip"].tap()
 
@@ -41,8 +45,10 @@ final class SmokeTests: XCTestCase {
 
     /// Regression: pencil marks used to make their cell taller and knock the row out of line.
     func testNotesDoNotChangeCellSizes() {
-        app.buttons["Skip"].tap()
-        app.buttons["Start Easy"].tap()
+        launch()
+        let startEasy = app.buttons["Start Easy"]
+        XCTAssertTrue(startEasy.waitForExistence(timeout: 10))
+        startEasy.tap()
         XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 10))
 
         let cells = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Row '"))
@@ -55,9 +61,10 @@ final class SmokeTests: XCTestCase {
         for digit in ["1", "2", "5", "9"] { app.buttons[digit].tap() }
         app.buttons["Notes"].tap()
 
-        let frames = (1...9).map { column in
-            cells.matching(NSPredicate(format: "label BEGINSWITH %@", "\(row), column \(column),")).firstMatch.frame
-        }
+        let frames = cells.matching(NSPredicate(format: "label BEGINSWITH %@", "\(row), column "))
+            .allElementsBoundByIndex
+            .map(\.frame)
+        XCTAssertEqual(frames.count, 9, "expected 9 cells in \(row)")
         for f in frames {
             XCTAssertEqual(f.height, frames[0].height, accuracy: 0.5, "every cell in \(row) keeps the same height")
             XCTAssertEqual(f.minY, frames[0].minY, accuracy: 0.5, "every cell in \(row) stays on the same line")
@@ -67,8 +74,10 @@ final class SmokeTests: XCTestCase {
     /// Regression (TestFlight build 4): after starting from the New game sheet and going
     /// back, Continue did nothing and Home had no tab bar.
     func testContinueAfterStartingFromSheet() {
-        app.buttons["Skip"].tap()
-        app.buttons["New game"].tap()
+        launch()
+        let newGame = app.buttons["New game"]
+        XCTAssertTrue(newGame.waitForExistence(timeout: 10))
+        newGame.tap()
         let start = app.buttons["newGameStart"]
         XCTAssertTrue(start.waitForExistence(timeout: 5))
         start.tap()
@@ -89,7 +98,8 @@ final class SmokeTests: XCTestCase {
     }
 
     func testTabsOpen() {
-        app.buttons["Skip"].tap()
+        launch()
+        XCTAssertTrue(app.tabBars.buttons["Daily"].waitForExistence(timeout: 10))
         for tab in ["Daily", "Stats", "Settings", "Play"] {
             app.tabBars.buttons[tab].tap()
         }
