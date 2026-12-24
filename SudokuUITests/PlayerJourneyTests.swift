@@ -28,9 +28,14 @@ final class PlayerJourneyTests: XCTestCase {
         if tab.exists {
             tab.tap()
         } else {
-            let item = app.descendants(matching: .any)[title].firstMatch
-            XCTAssertTrue(item.waitForExistence(timeout: 5))
-            item.tap()
+            let button = app.buttons[title].firstMatch
+            if button.exists {
+                button.tap()
+            } else {
+                let item = app.descendants(matching: .any)[title].firstMatch
+                XCTAssertTrue(item.waitForExistence(timeout: 5))
+                item.tap()
+            }
         }
     }
 

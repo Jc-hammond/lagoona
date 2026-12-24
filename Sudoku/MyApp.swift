@@ -48,7 +48,16 @@ struct LagoonaApp: App {
     var body: some Scene {
         WindowGroup {
             RootView(app: app, router: router)
-                .task { await app.prepareSupply() }
+                .task {
+                    #if DEBUG
+                    // UI tests launch with an empty MemoryStore/temp store; skip eager background
+                    // generation across all five difficulties (especially Hard/Expert/Master in -Onone)
+                    // so XCUITest idle waits aren't starved on CI runners. Started games still generate
+                    // on demand through AppModel.startGameWhenReady(_:).
+                    if ProcessInfo.processInfo.arguments.contains("-uiTesting") { return }
+                    #endif
+                    await app.prepareSupply()
+                }
                 // Midnight, a time zone change or a clock change: Home and Daily follow the new day.
                 .onReceive(dayChanges) { _ in app.refreshDay() }
         }
