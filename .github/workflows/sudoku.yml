@@ -4,41 +4,69 @@ on:
   pull_request:
   push:
     branches: [main]
+    tags: ['v*']
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: sudoku-${{ github.ref }}
-  cancel-in-progress: true
+  group: sudoku-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  verify:
-    runs-on: xcode-27
-    timeout-minutes: 45
+  # Fast Linux gate (~10s): detects which jobs a pull request affects so docs-only
+  # PRs skip macOS runners entirely and unit-test PRs skip UI simulator shards.
+  # Pushes to main, v* tags, manual runs, and unknown bases fail open and run all jobs.
+  changes:
+    name: Changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      build: ${{ steps.detect.outputs.build }}
+      benchmark: ${{ steps.detect.outputs.benchmark }}
+      ui_tests: ${{ steps.detect.outputs.ui_tests }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Select an iPhone and iPad on iOS 27
+          fetch-depth: 2
+          sparse-checkout: |
+            .github/scripts
+            SudokuUITests
+      - name: Detect affected checks
+        id: detect
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          python3 -B -m unittest discover -s .github/scripts -p 'test_*.py'
+          python3 .github/scripts/ci_changes.py
+
+  # Slot 1/5 (macOS): unsigned Release build, LagoonaKit unit tests, and benchmark.
+  build-and-unit:
+    name: Build & LagoonaKit tests
+    needs: changes
+    if: needs.changes.outputs.build == 'true'
+    runs-on: ${{ vars.MACOS_RUNNER || 'xcode-27' }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Record Xcode version
+        id: xcode
         run: |
           set -euo pipefail
           xcodebuild -version
-          python3 - <<'PY'
-          import json, os, re, subprocess
-          devices = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))["devices"]
-          def select(family, preferred):
-              candidates = [(preferred in d["name"], int(runtime.rsplit("-", 1)[1]), d["udid"])
-                            for runtime, group in devices.items() if re.search(r"iOS-27-\d+$", runtime)
-                            for d in group if d["name"].startswith(family)]
-              if not candidates:
-                  raise SystemExit(f"This runner needs an iOS 27 {family} simulator.")
-              return max(candidates)[2]
-          with open(os.environ["GITHUB_ENV"], "a") as env:
-              print("SIM_ID=" + select("iPhone", "17 Pro Max"), file=env)
-              print("PAD_ID=" + select("iPad", "Pro 13-inch"), file=env)
-          PY
+          version=$(xcodebuild -version | tr '\n' '-' | tr -cs 'A-Za-z0-9._-' '-' | sed 's/-$//')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Cache LagoonaKit SwiftPM build
+        uses: actions/cache@v4
+        with:
+          path: Packages/LagoonaKit/.build
+          key: swiftpm-lagoonakit-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode.outputs.version }}-${{ hashFiles('Packages/LagoonaKit/**') }}
+          restore-keys: |
+            swiftpm-lagoonakit-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode.outputs.version }}-
       - name: Build the release without signing
         run: |
           xcodebuild build -project Sudoku.xcodeproj -scheme Sudoku -configuration Release \
@@ -47,22 +75,128 @@ jobs:
         working-directory: Packages/LagoonaKit
         run: swift test
       - name: Benchmark generation on a release build
+        if: needs.changes.outputs.benchmark == 'true'
         working-directory: Packages/LagoonaKit
         run: LAGOONA_BENCHMARK=1 swift test -c release --filter PerformanceTests
-      - name: Play the UI journeys
+
+  # Slots 2-4/5 (macOS): 3 duration-balanced iPhone UI shards running in parallel.
+  iphone-ui:
+    name: iPhone UI (shard ${{ matrix.shard }}/3)
+    needs: changes
+    if: needs.changes.outputs.ui_tests == 'true'
+    runs-on: ${{ vars.MACOS_RUNNER || 'xcode-27' }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Select an iPhone on iOS 27
         run: |
-          xcodebuild test -project Sudoku.xcodeproj -scheme Sudoku -destination "id=$SIM_ID" \
-            -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Journeys.xcresult"
+          set -euo pipefail
+          xcodebuild -version
+          python3 - <<'PY'
+          import json, os, re, subprocess
+          devices = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))["devices"]
+          candidates = [(("17 Pro Max" in d["name"]), int(runtime.rsplit("-", 1)[1]), d["udid"])
+                        for runtime, group in devices.items() if re.search(r"iOS-27-\d+$", runtime)
+                        for d in group if d["name"].startswith("iPhone")]
+          if not candidates:
+              raise SystemExit("This runner needs an iOS 27 iPhone simulator.")
+          with open(os.environ["GITHUB_ENV"], "a") as env:
+              print("SIM_ID=" + max(candidates)[2], file=env)
+          PY
+      - name: Build for testing while pre-booting simulator
+        run: |
+          set -euo pipefail
+          (xcrun simctl boot "$SIM_ID" || true) &
+          BOOT_PID=$!
+          xcodebuild build-for-testing \
+            -project Sudoku.xcodeproj \
+            -scheme Sudoku \
+            -destination "id=$SIM_ID" \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData"
+          wait "$BOOT_PID" || true
+          xcrun simctl bootstatus "$SIM_ID" -b
+      - name: Play iPhone UI journeys (shard ${{ matrix.shard }}/3)
+        run: |
+          set -euo pipefail
+          ARGS=()
+          while IFS= read -r arg; do
+            [ -n "$arg" ] && ARGS+=("$arg")
+          done < <(python3 .github/scripts/shard_ui_tests.py --shard "${{ matrix.shard }}" --total 3)
+          if [ "${#ARGS[@]}" -eq 0 ]; then
+            echo "No UI tests assigned to shard ${{ matrix.shard }}"
+            exit 0
+          fi
+          printf 'Running %d UI tests on shard ${{ matrix.shard }}/3:\n' "${#ARGS[@]}"
+          printf '  %s\n' "${ARGS[@]}"
+          xcodebuild test-without-building \
+            -project Sudoku.xcodeproj \
+            -scheme Sudoku \
+            -destination "id=$SIM_ID" \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            -parallel-testing-enabled NO \
+            -resultBundlePath "$RUNNER_TEMP/Journeys-shard-${{ matrix.shard }}.xcresult" \
+            "${ARGS[@]}"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: iPhone-journeys
-          path: ${{ runner.temp }}/Journeys.xcresult
+          name: iPhone-journeys-shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/Journeys-shard-${{ matrix.shard }}.xcresult
           retention-days: 7
+
+  # Slot 5/5 (macOS): dedicated iPad runner (eliminates 2-simulator boot contention).
+  ipad-ui:
+    name: iPad UI
+    needs: changes
+    if: needs.changes.outputs.ui_tests == 'true'
+    runs-on: ${{ vars.MACOS_RUNNER || 'xcode-27' }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Select an iPad on iOS 27
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          python3 - <<'PY'
+          import json, os, re, subprocess
+          devices = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))["devices"]
+          candidates = [(("Pro 13-inch" in d["name"]), int(runtime.rsplit("-", 1)[1]), d["udid"])
+                        for runtime, group in devices.items() if re.search(r"iOS-27-\d+$", runtime)
+                        for d in group if d["name"].startswith("iPad")]
+          if not candidates:
+              raise SystemExit("This runner needs an iOS 27 iPad simulator.")
+          with open(os.environ["GITHUB_ENV"], "a") as env:
+              print("PAD_ID=" + max(candidates)[2], file=env)
+          PY
+      - name: Build for testing while pre-booting simulator
+        run: |
+          set -euo pipefail
+          (xcrun simctl boot "$PAD_ID" || true) &
+          BOOT_PID=$!
+          xcodebuild build-for-testing \
+            -project Sudoku.xcodeproj \
+            -scheme Sudoku \
+            -destination "id=$PAD_ID" \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData"
+          wait "$BOOT_PID" || true
+          xcrun simctl bootstatus "$PAD_ID" -b
       - name: Check the iPad layout and controls
         run: |
-          xcodebuild test -project Sudoku.xcodeproj -scheme Sudoku -destination "id=$PAD_ID" \
-            -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Tablet.xcresult" \
+          set -euo pipefail
+          xcodebuild test-without-building \
+            -project Sudoku.xcodeproj \
+            -scheme Sudoku \
+            -destination "id=$PAD_ID" \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            -parallel-testing-enabled NO \
+            -resultBundlePath "$RUNNER_TEMP/Tablet.xcresult" \
             -only-testing:SudokuUITests/PlayerJourneyTests/testTryADigitAndPencilMark \
             -only-testing:SudokuUITests/PlayerJourneyTests/testHomeThemesAndDarkAppearance \
             -only-testing:SudokuUITests/PlayerJourneyTests/testAboutLinks \
@@ -74,3 +208,31 @@ jobs:
           name: iPad-journeys
           path: ${{ runner.temp }}/Tablet.xcresult
           retention-days: 7
+
+  # Single status gate (preserves the `verify` check name across skipped/sharded jobs).
+  verify:
+    name: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: always()
+    needs: [changes, build-and-unit, iphone-ui, ipad-ui]
+    steps:
+      - name: Check job outcomes
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          BUILD_RESULT: ${{ needs.build-and-unit.result }}
+          IPHONE_RESULT: ${{ needs.iphone-ui.result }}
+          IPAD_RESULT: ${{ needs.ipad-ui.result }}
+        run: |
+          set -euo pipefail
+          echo "changes=$CHANGES_RESULT build-and-unit=$BUILD_RESULT iphone-ui=$IPHONE_RESULT ipad-ui=$IPAD_RESULT"
+          if [ "$CHANGES_RESULT" != "success" ]; then
+            echo "Changes detection job failed: $CHANGES_RESULT" >&2
+            exit 1
+          fi
+          for res in "$BUILD_RESULT" "$IPHONE_RESULT" "$IPAD_RESULT"; do
+            if [ "$res" != "success" ] && [ "$res" != "skipped" ]; then
+              echo "Required check failed or was cancelled: $res" >&2
+              exit 1
+            fi
+          done
