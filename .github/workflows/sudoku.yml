@@ -104,21 +104,10 @@ jobs:
           with open(os.environ["GITHUB_ENV"], "a") as env:
               print("SIM_ID=" + max(candidates)[2], file=env)
           PY
-      - name: Build for testing while pre-booting simulator
-        run: |
-          set -euo pipefail
-          (xcrun simctl boot "$SIM_ID" || true) &
-          BOOT_PID=$!
-          xcodebuild build-for-testing \
-            -project Sudoku.xcodeproj \
-            -scheme Sudoku \
-            -destination "id=$SIM_ID" \
-            -derivedDataPath "$RUNNER_TEMP/DerivedData"
-          wait "$BOOT_PID" || true
-          xcrun simctl bootstatus "$SIM_ID" -b
+      # Let Xcode finish compiling before starting the simulator on this runner.
       - name: Play all iPhone UI journeys
         run: |
-          xcodebuild test-without-building \
+          xcodebuild test \
             -project Sudoku.xcodeproj \
             -scheme Sudoku \
             -destination "id=$SIM_ID" \
@@ -158,22 +147,11 @@ jobs:
           with open(os.environ["GITHUB_ENV"], "a") as env:
               print("PAD_ID=" + max(candidates)[2], file=env)
           PY
-      - name: Build for testing while pre-booting simulator
-        run: |
-          set -euo pipefail
-          (xcrun simctl boot "$PAD_ID" || true) &
-          BOOT_PID=$!
-          xcodebuild build-for-testing \
-            -project Sudoku.xcodeproj \
-            -scheme Sudoku \
-            -destination "id=$PAD_ID" \
-            -derivedDataPath "$RUNNER_TEMP/DerivedData"
-          wait "$BOOT_PID" || true
-          xcrun simctl bootstatus "$PAD_ID" -b
+      # Let Xcode finish compiling before starting the simulator on this runner.
       - name: Check the iPad layout and controls
         run: |
           set -euo pipefail
-          xcodebuild test-without-building \
+          xcodebuild test \
             -project Sudoku.xcodeproj \
             -scheme Sudoku \
             -destination "id=$PAD_ID" \
