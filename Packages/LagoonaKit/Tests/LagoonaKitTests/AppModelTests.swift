@@ -269,16 +269,6 @@ struct DailyTests {
         #expect(reopened.regularGame?.state == regular.state)
     }
 
-    @Test func solvingADailyTwiceCountsOnce() throws {
-        let app = makeApp()
-        let daily = try #require(app.openDaily(app.today))
-        solveAll(daily)
-        daily.restart()
-        solveAll(daily)
-        #expect(app.records.count == 1)
-        #expect(app.lastResult?.puzzle.givens == daily.puzzle.givens) // results still shown for the replay
-    }
-
     @Test func crossingMidnightUpdatesToday() {
         final class Flag: @unchecked Sendable { var fired = false }
         let clock = TestClock(noon(2026, 10, 18))
@@ -332,6 +322,9 @@ struct DailyTests {
         clock.advance(50)
         solveAll(daily)
         #expect(app.dailySolve(app.today) == solve)
+        #expect(app.records.count == 1)
+        #expect(app.lastResult?.isReplay == true)
+        #expect(app.lastResult?.puzzle.givens == daily.puzzle.givens)
     }
 }
 

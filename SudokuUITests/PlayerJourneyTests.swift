@@ -1,6 +1,19 @@
 import XCTest
 
 @MainActor
+extension XCUIApplication {
+    func goBack() {
+        // On Duo the system Back control lives in the side toolbar.
+        let back = buttons["BackButton"].firstMatch
+        if back.exists {
+            back.tap()
+        } else {
+            navigationBars.buttons.firstMatch.tap()
+        }
+    }
+}
+
+@MainActor
 final class PlayerJourneyTests: XCTestCase {
     private let app = XCUIApplication()
 
@@ -91,7 +104,7 @@ final class PlayerJourneyTests: XCTestCase {
         XCTAssertTrue(app.buttons["newGameStart"].waitForNonExistence(timeout: 5))
         press("Start Medium")
         XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 15))
-        app.navigationBars.buttons.firstMatch.tap()
+        app.goBack()
         XCTAssertTrue(app.buttons["Continue"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Daily Sudoku"].isHittable)
         capture("Home-resume")
@@ -153,7 +166,7 @@ final class PlayerJourneyTests: XCTestCase {
         let hint = app.buttons["Hint"]
         XCTAssertEqual(hint.value as? String, "2 left")
         XCUIDevice.shared.press(.home)
-        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 8) || app.state == .runningBackgroundSuspended)
+        // Home can leave the app visible on Duo. Verify the saved state after a cold launch.
         app.terminate()
         app.launch()
         press("Continue")
@@ -177,8 +190,8 @@ final class PlayerJourneyTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Daily · Oct 1"].waitForExistence(timeout: 12))
         press("Hint")
         capture("07-daily")
-        app.navigationBars.buttons.firstMatch.tap()
-        app.tabBars.buttons["Play"].tap()
+        app.goBack()
+        selectTab("Play")
         press("Continue")
         XCTAssertTrue(app.staticTexts["Easy"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.buttons["Hint"].value as? String, "2 left")
@@ -197,7 +210,7 @@ final class PlayerJourneyTests: XCTestCase {
         wait(for: [ready], timeout: 10)
         press("Play daily Sudoku")
         press("Hint")
-        app.navigationBars.buttons.firstMatch.tap()
+        app.goBack()
         let resume = app.buttons["Continue daily Sudoku"]
         XCTAssertTrue(resume.waitForExistence(timeout: 5))
         XCTAssertTrue((resume.value as? String)?.contains("In progress") == true)
@@ -221,8 +234,7 @@ final class PlayerJourneyTests: XCTestCase {
         XCTAssertTrue(solved.waitForExistence(timeout: 10))
         XCTAssertTrue((solved.value as? String)?.contains("Solved in") == true)
         capture("Daily-solved")
-        XCTAssertTrue(app.tabBars.buttons["Stats"].waitForExistence(timeout: 10))
-        app.tabBars.buttons["Stats"].tap()
+        selectTab("Stats")
         XCTAssertTrue(app.staticTexts["1 solve"].waitForExistence(timeout: 5))
         capture("10-stats")
     }
@@ -237,7 +249,7 @@ final class PlayerJourneyTests: XCTestCase {
         XCTAssertTrue(app.buttons["Home"].isHittable)
         capture("11-results-large")
         press("Home")
-        XCTAssertTrue(app.tabBars.buttons["Play"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Start Easy"].waitForExistence(timeout: 10))
     }
 
     func testRegularResultToNextPuzzle() {

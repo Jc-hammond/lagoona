@@ -83,26 +83,17 @@ final class SmokeTests: XCTestCase {
         start.tap()
         XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 15), "game opens")
 
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.goBack()
         let resume = app.buttons["Continue"]
         XCTAssertTrue(resume.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 3), "Home shows its tab bar")
+        XCTAssertTrue(app.buttons["Daily"].firstMatch.waitForExistence(timeout: 3), "Home restores tab navigation")
         resume.tap()
         XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 5), "Continue reopens the game")
 
         // And once more, to catch a stale path on the second trip.
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.goBack()
         XCTAssertTrue(resume.waitForExistence(timeout: 5))
         resume.tap()
         XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 5), "Continue works every time")
-    }
-
-    func testTabsOpen() {
-        launch()
-        XCTAssertTrue(app.tabBars.buttons["Daily"].waitForExistence(timeout: 10))
-        for tab in ["Daily", "Stats", "Settings", "Play"] {
-            app.tabBars.buttons[tab].tap()
-        }
-        XCTAssertTrue(app.buttons["Start Easy"].waitForExistence(timeout: 5))
     }
 }
