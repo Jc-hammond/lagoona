@@ -97,7 +97,11 @@ The UI smoke tests (`SudokuUITests`) run from Xcode with the **Sudoku** scheme (
 
 The UI journeys cover disk-backed relaunch, daily links, Quiet mode at accessibility sizes and both result paths. They save screenshots as XCTest attachments. Use a dedicated simulator for UI tests.
 
-The [Sudoku checks workflow](.github/workflows/sudoku.yml) runs the unsigned release build, package tests, benchmark and UI journeys on pull requests and pushes to main. You can also start it manually. To compare generation time on the same Mac, use a release build on macOS 27 or later.
+The [Sudoku checks workflow](.github/workflows/sudoku.yml) selects checks by changed path on pull requests. Main pushes, release tags and manual runs always run the unsigned release build, package tests, benchmark and both device suites. XCTest discovers the full phone suite on one runner. A separate iPad runner checks five layout journeys. This avoids repeated phone boots and limits demand for hosted Xcode runners. When adding a tablet journey, include its test identifier in the iPad step.
+
+Run the CI path checks with `python3 -B -m unittest discover -s .github/scripts -p 'test_*.py'` from the repo root.
+
+To compare generation time on the same Mac, use a release build on macOS 27 or later.
 
 ```sh
 LAGOONA_BENCHMARK=1 swift test --package-path Packages/LagoonaKit -c release --filter PerformanceTests

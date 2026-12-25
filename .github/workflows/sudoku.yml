@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   # Fast Linux gate (~10s): detects which jobs a pull request affects so docs-only
-  # PRs skip macOS runners entirely and unit-test PRs skip UI simulator shards.
+  # PRs skip macOS runners entirely and unit-test PRs skip simulator jobs.
   # Pushes to main, v* tags, manual runs, and unknown bases fail open and run all jobs.
   changes:
     name: Changes
@@ -33,7 +33,6 @@ jobs:
           fetch-depth: 2
           sparse-checkout: |
             .github/scripts
-            SudokuUITests
       - name: Detect affected checks
         id: detect
         env:
@@ -42,7 +41,6 @@ jobs:
           python3 -B -m unittest discover -s .github/scripts -p 'test_*.py'
           python3 .github/scripts/ci_changes.py
 
-  # Slot 1/5 (macOS): unsigned Release build, LagoonaKit unit tests, and benchmark.
   build-and-unit:
     name: Build & LagoonaKit tests
     needs: changes
@@ -79,17 +77,14 @@ jobs:
         working-directory: Packages/LagoonaKit
         run: LAGOONA_BENCHMARK=1 swift test -c release --filter PerformanceTests
 
-  # Slots 2-4/5 (macOS): 3 duration-balanced iPhone UI shards running in parallel.
+  # Each hosted simulator has a substantial startup cost. Run the complete
+  # phone scheme once so XCTest discovers new journeys without a Swift parser.
   iphone-ui:
-    name: iPhone UI (shard ${{ matrix.shard }}/3)
+    name: iPhone UI
     needs: changes
     if: needs.changes.outputs.ui_tests == 'true'
     runs-on: ${{ vars.MACOS_RUNNER || 'xcode-27' }}
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3]
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
         with:
@@ -121,35 +116,23 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/DerivedData"
           wait "$BOOT_PID" || true
           xcrun simctl bootstatus "$SIM_ID" -b
-      - name: Play iPhone UI journeys (shard ${{ matrix.shard }}/3)
+      - name: Play all iPhone UI journeys
         run: |
-          set -euo pipefail
-          ARGS=()
-          while IFS= read -r arg; do
-            [ -n "$arg" ] && ARGS+=("$arg")
-          done < <(python3 .github/scripts/shard_ui_tests.py --shard "${{ matrix.shard }}" --total 3)
-          if [ "${#ARGS[@]}" -eq 0 ]; then
-            echo "No UI tests assigned to shard ${{ matrix.shard }}"
-            exit 0
-          fi
-          printf 'Running %d UI tests on shard ${{ matrix.shard }}/3:\n' "${#ARGS[@]}"
-          printf '  %s\n' "${ARGS[@]}"
           xcodebuild test-without-building \
             -project Sudoku.xcodeproj \
             -scheme Sudoku \
             -destination "id=$SIM_ID" \
             -derivedDataPath "$RUNNER_TEMP/DerivedData" \
             -parallel-testing-enabled NO \
-            -resultBundlePath "$RUNNER_TEMP/Journeys-shard-${{ matrix.shard }}.xcresult" \
-            "${ARGS[@]}"
+            -resultBundlePath "$RUNNER_TEMP/Journeys.xcresult"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: iPhone-journeys-shard-${{ matrix.shard }}
-          path: ${{ runner.temp }}/Journeys-shard-${{ matrix.shard }}.xcresult
+          name: iPhone-journeys
+          path: ${{ runner.temp }}/Journeys.xcresult
           retention-days: 7
 
-  # Slot 5/5 (macOS): dedicated iPad runner (eliminates 2-simulator boot contention).
+  # Keep the tablet on a separate runner to avoid competing simulator boots.
   ipad-ui:
     name: iPad UI
     needs: changes
@@ -209,7 +192,7 @@ jobs:
           path: ${{ runner.temp }}/Tablet.xcresult
           retention-days: 7
 
-  # Single status gate (preserves the `verify` check name across skipped/sharded jobs).
+  # Single status gate (preserves the `verify` check name across conditional jobs).
   verify:
     name: verify
     runs-on: ubuntu-latest

@@ -1,12 +1,8 @@
-from pathlib import Path
 import os
 import unittest
 from unittest.mock import patch
 
 from ci_changes import changed_paths, classify
-from shard_ui_tests import TEST_WEIGHTS, assign_shards, discover_tests
-
-REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 class ChangeClassificationTests(unittest.TestCase):
@@ -38,27 +34,3 @@ class ChangeClassificationTests(unittest.TestCase):
         ]:
             with patch.dict(os.environ, {"GITHUB_EVENT_NAME": event, "GITHUB_REF": ref, "BASE_SHA": base}, clear=True):
                 self.assertIsNone(changed_paths())
-
-
-class ShardingTests(unittest.TestCase):
-    def test_discovers_real_ui_tests_and_partitions_cleanly(self):
-        tests_dir = REPO_ROOT / "SudokuUITests"
-        discovered = discover_tests(tests_dir)
-        self.assertGreaterEqual(len(discovered), 14)
-        self.assertIn("PlayerJourneyTests/testAboutLinks", discovered)
-        self.assertIn("SmokeTests/testTabsOpen", discovered)
-
-        shards = assign_shards(discovered, 3)
-        self.assertEqual(len(shards), 3)
-        flattened = [test for shard in shards for test in shard]
-        self.assertEqual(sorted(flattened), discovered)
-        self.assertEqual(len(flattened), len(set(flattened)))
-
-        # Verify balanced shard weights (max/min ratio <= 1.25).
-        loads = [sum(TEST_WEIGHTS.get(t, 35) for t in shard) for shard in shards]
-        self.assertLessEqual(max(loads) / min(loads), 1.25)
-
-    def test_unknown_future_test_is_included(self):
-        tests = ["PlayerJourneyTests/testAboutLinks", "SmokeTests/testNewFeature"]
-        shards = assign_shards(tests, 2)
-        self.assertEqual(sorted(t for s in shards for t in s), sorted(tests))
